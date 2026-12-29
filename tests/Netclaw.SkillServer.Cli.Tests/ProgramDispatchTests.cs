@@ -26,6 +26,26 @@ public sealed class ProgramDispatchTests : IDisposable
             Directory.Delete(_tempDir, recursive: true);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("version: 1.0.0\n")]
+    public async Task Publish_UsesExplicitVersionWithOrWithoutEmbeddedVersion(string embedded)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var skillDir = Path.Combine(_tempDir, "example-skill");
+        Directory.CreateDirectory(skillDir);
+        var file = Path.Combine(skillDir, "SKILL.md");
+        var content = $"---\nname: example-skill\n{embedded}description: A skill.\n---\n\n# Example\n\nBody.";
+        await File.WriteAllTextAsync(file, content, ct);
+
+        var result = await RunCliAsync(["publish", skillDir, "--version", "2.0.0-rc.1", "--dry-run",
+            "--server-url", "http://127.0.0.1:1", "--api-key", "offline-fixture"], ct);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("example-skill@2.0.0-rc.1", result.StdErr);
+        Assert.Equal(content, await File.ReadAllTextAsync(file, ct));
+    }
+
     [Fact]
     public async Task Lint_DoesNotRequireServerUrl()
     {
