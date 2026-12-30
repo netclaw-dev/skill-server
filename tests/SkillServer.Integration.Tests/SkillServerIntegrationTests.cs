@@ -60,6 +60,20 @@ public sealed class SkillServerIntegrationTests
     }
 
     [Fact]
+    public async Task OpenApi_DescribesBothMultipartUploads()
+    {
+        using var schema = await _fixture.HttpClient.GetFromJsonAsync<JsonDocument>(
+            "/openapi/v1.json", TestContext.Current.CancellationToken);
+        Assert.NotNull(schema);
+        var paths = schema.RootElement.GetProperty("paths");
+        foreach (var path in new[] { "/api/v1/skills", "/api/v1/subagents" })
+        {
+            var content = paths.GetProperty(path).GetProperty("post").GetProperty("requestBody").GetProperty("content");
+            Assert.True(content.TryGetProperty("multipart/form-data", out _));
+        }
+    }
+
+    [Fact]
     public async Task AppInfo_ReturnsAssemblyVersion()
     {
         var ct = TestContext.Current.CancellationToken;

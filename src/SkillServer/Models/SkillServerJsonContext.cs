@@ -13,6 +13,8 @@ namespace SkillServer.Models;
 [JsonSerializable(typeof(RfcSkillIndex))]
 [JsonSerializable(typeof(RfcSkillEntry))]
 [JsonSerializable(typeof(RfcResourceEntry))]
+// OpenAPI needs the multipart file type when generating the upload schemas.
+[JsonSerializable(typeof(IFormFile))]
 [JsonSerializable(typeof(SkillUploadRequest))]
 [JsonSerializable(typeof(SkillUploadResponse))]
 [JsonSerializable(typeof(IReadOnlyList<SkillResourceUploadMetadata>))]
