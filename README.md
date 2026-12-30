@@ -11,13 +11,14 @@ A self-hosted skill server for managing AI agent skills internally within organi
 - Version skills with full history
 - Integrate with NetClaw CLI and other AgentSkills.io-compatible agents
 
-This repository contains three components:
+The repository contains four components.
 
-| Component | Description | Install |
+| Component | Description | Install or build |
 |-----------|-------------|---------|
 | **SkillServer** | Self-hosted skill registry (web server) | `docker pull ghcr.io/netclaw-dev/skillserver` |
 | **[skillserver CLI](src/Netclaw.SkillServer.Cli/README.md)** | Command-line tool for publishing and managing skills | `dotnet tool install -g Netclaw.SkillServer.Cli` |
 | **[Netclaw.SkillClient](src/Netclaw.SkillClient/README.md)** | Typed .NET client library | `dotnet add package Netclaw.SkillClient` |
+| **[Netclaw.AgentPlugins](src/Netclaw.AgentPlugins/README.md)** | Inspect a local plugin folder or ZIP in .NET | `dotnet pack src/Netclaw.AgentPlugins -c Release` |
 
 ## Standards Support
 
