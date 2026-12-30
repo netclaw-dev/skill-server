@@ -1,0 +1,119 @@
+// -----------------------------------------------------------------------
+// <copyright file="SkillHeader.cs" company="Petabridge, LLC">
+//      Copyright (C) 2026 - 2026 Petabridge, LLC <https://petabridge.com>
+// </copyright>
+// -----------------------------------------------------------------------
+using System.Text;
+using System.Text.Unicode;
+using YamlDotNet.Core;
+using YamlDotNet.Core.Events;
+
+namespace Netclaw.AgentPlugins;
+
+internal sealed record SkillHeader(string Name, string Description, bool HasBehaviorSettings)
+{
+    private const int MaxHeaderChars = 16 * 1024;
+
+    public static bool IsMarkdown(byte[] bytes) =>
+        bytes.Length != 0 && !bytes.AsSpan().Contains((byte)0) && Utf8.IsValid(bytes);
+
+    public static SkillHeader? Read(byte[] bytes)
+    {
+        if (!IsMarkdown(bytes))
+            return null;
+
+        var text = Encoding.UTF8.GetString(bytes).AsSpan();
+        if (text.StartsWith("\uFEFF", StringComparison.Ordinal))
+            text = text[1..];
+        if (!text.StartsWith("---\n", StringComparison.Ordinal) && !text.StartsWith("---\r\n", StringComparison.Ordinal))
+            return null;
+
+        var start = text.IndexOf('\n') + 1;
+        var cursor = start;
+        while (cursor - start <= MaxHeaderChars)
+        {
+            var length = text[cursor..].IndexOf('\n');
+            if (length < 0 || cursor + length - start > MaxHeaderChars)
+                return null;
+            if (text.Slice(cursor, length).TrimEnd().SequenceEqual("---"))
+            {
+                if (text[(cursor + length + 1)..].IsWhiteSpace())
+                    return null;
+                try
+                {
+                    return Parse(text[start..cursor].ToString());
+                }
+                catch (YamlException)
+                {
+                    return null;
+                }
+            }
+            cursor += length + 1;
+        }
+        return null;
+    }
+
+    // Read YAML events only. A plugin never selects a .NET type or expands an alias.
+    private static SkillHeader? Parse(string header)
+    {
+        var parser = new Parser(new StringReader(header));
+        parser.Consume<StreamStart>();
+        parser.Consume<DocumentStart>();
+        var behavior = false;
+        var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
+        ReadMapping(parser, 0, fields, ref behavior);
+        parser.Consume<DocumentEnd>();
+        parser.Consume<StreamEnd>();
+        var name = fields.GetValueOrDefault("name");
+        var description = fields.GetValueOrDefault("description");
+        if (name is not { Length: > 0 and <= 64 } || name[0] == '-' || name[^1] == '-' ||
+            name.Contains("--", StringComparison.Ordinal) ||
+            name.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c != '-') ||
+            string.IsNullOrWhiteSpace(description) || description.Length > 1024)
+            return null;
+
+        return new SkillHeader(name, description, behavior);
+    }
+
+    private static void ReadMapping(IParser parser, int depth, Dictionary<string, string?> fields, ref bool behavior)
+    {
+        Check(parser.Consume<MappingStart>(), depth);
+        while (!parser.TryConsume<MappingEnd>(out _))
+        {
+            var key = parser.Consume<Scalar>();
+            Check(key, depth);
+            if (key.Value is "allowed-tools" or "hooks" or "context" or "agent" or "subagent" or "model"
+                or "user-invocable" or "invocable" or "disable-model-invocation")
+                behavior = true;
+
+            if (!fields.TryAdd(key.Value, ReadValue(parser, depth + 1, ref behavior)))
+                throw new YamlException("Duplicate metadata key.");
+        }
+    }
+
+    private static string? ReadValue(IParser parser, int depth, ref bool behavior)
+    {
+        if (parser.TryConsume<Scalar>(out var value))
+        {
+            Check(value, depth);
+            return value.Value;
+        }
+        if (parser.TryConsume<SequenceStart>(out var sequence))
+        {
+            Check(sequence, depth);
+            while (!parser.TryConsume<SequenceEnd>(out _))
+                ReadValue(parser, depth + 1, ref behavior);
+        }
+        else
+        {
+            ReadMapping(parser, depth, new(StringComparer.Ordinal), ref behavior);
+        }
+        return null;
+    }
+
+    private static void Check(NodeEvent node, int depth)
+    {
+        if (depth > 12 || !node.Anchor.IsEmpty || !node.Tag.IsEmpty)
+            throw new YamlException("Unsupported metadata structure.");
+    }
+}

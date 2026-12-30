@@ -1,0 +1,138 @@
+// -----------------------------------------------------------------------
+// <copyright file="PluginReaderTests.cs" company="Petabridge, LLC">
+//      Copyright (C) 2026 - 2026 Petabridge, LLC <https://petabridge.com>
+// </copyright>
+// -----------------------------------------------------------------------
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using Xunit;
+
+namespace Netclaw.AgentPlugins.Tests;
+
+public sealed class PluginReaderTests
+{
+    private const string Codex = ".codex-plugin/plugin.json";
+    private const string Portable = """{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"example"}""";
+    private const string Alpha = "skills/alpha/SKILL.md";
+    private const string Good = "---\nname: alpha\ndescription: A useful skill\n---\nInstructions";
+    private const string Beta = "skills/beta/SKILL.md";
+
+    [Fact]
+    public void Folder_and_zip_preserve_content_and_report_the_same_inventory()
+    {
+        using var temp = new TempFolder();
+        var input = new Dictionary<string, string>
+        {
+            [Codex] = """{"name":"example","version":"preview.one"}""",
+            [Alpha] = "---\r\ndescription: \"Use this: first\"\r\nmetadata: {version: '1'}\r\ntags: [one, two]\r\nname: alpha\r\n---\r\nBody",
+            ["skills/alpha/guide.md"] = "Keep these bytes.\r\n",
+            ["skills/alpha/references/example.md"] = "# Example",
+        };
+        foreach (var (path, contents) in input)
+        {
+            var file = Path.Combine(temp.Root.FullName, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, contents);
+        }
+
+        var directory = PluginReader.InspectDirectory(temp.Root.FullName);
+        var zip = Inspect(input.Reverse().Select(i => (i.Key, i.Value)).ToArray());
+        Assert.Equal(directory.Files, zip.Files);
+        Assert.Equal(directory.Skills, zip.Skills);
+        Assert.Equal("Use this: first", Assert.Single(zip.Skills).Description);
+        Assert.Equal(2, zip.Files.Count(f => f.Kind == PluginFileKind.Reference));
+        Assert.False(zip.RequiresReview);
+        foreach (var file in zip.Files)
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input[file.Path]))), file.Sha256);
+    }
+
+    [Fact]
+    public void Extra_metadata_is_inert_and_non_Markdown_files_are_excluded()
+    {
+        var plugin = Inspect((Codex, """{"name":"demo"}"""),
+            (Alpha, "---\nname: alias\ndescription: >-\n  Two\n  lines.\nallowed-tools: Bash\nuser-invocable: false\n---\nBody"),
+            ("skills/alpha/scripts/tool.sh", "ignored"), ("skills/alpha/Hooks/rule.md", "ignored"), ("hooks.json", "{}"));
+        var skill = Assert.Single(plugin.Skills);
+        Assert.Equal("alias", skill.Name);
+        Assert.Equal("Two lines.", skill.Description);
+        Assert.Equal(3, plugin.Files.Count(f => f.Kind == PluginFileKind.Excluded));
+        Assert.True(plugin.RequiresReview);
+        Assert.Contains(plugin.Diagnostics, d => d.Path == Alpha && d.Kind == PluginDiagnosticKind.Review);
+    }
+
+    [Theory]
+    [InlineData("name: another\ndescription: Wrong name")]
+    [InlineData("name: beta\nname: alpha\ndescription: Duplicate")]
+    [InlineData("name: beta\ndescription: [not, scalar]")]
+    [InlineData("name: beta\ndescription: OK\nmetadata: &a [*a]")]
+    [InlineData("name: beta\ndescription: OK\nmetadata: !custom foo")]
+    [InlineData("name: beta\ndescription: OK\nmetadata: [[[[[[[[[[[[[[]]]]]]]]]]]]]]")]
+    [InlineData("description: Missing name")]
+    [InlineData("[")]
+    public void Invalid_member_does_not_hide_valid_sibling_or_leak_companions(string yaml)
+    {
+        var plugin = Inspect(("plugin.json", Portable), (Alpha, Good),
+            (Beta, $"---\n{yaml}\n---\nBody"), ("skills/beta/notes.md", "notes"));
+        Assert.Equal("alpha", Assert.Single(plugin.Skills).Name);
+        Assert.True(plugin.RequiresReview);
+        Assert.Contains(plugin.Diagnostics, d => d.Kind == PluginDiagnosticKind.InvalidSkill && d.Path == Beta);
+        Assert.All(plugin.Files.Where(f => f.Path.StartsWith("skills/beta/", StringComparison.Ordinal)),
+            f => Assert.Equal(PluginFileKind.Excluded, f.Kind));
+    }
+
+    [Fact]
+    public void Duplicate_declared_names_are_ambiguous_even_when_folders_differ() =>
+        Assert.Throws<InvalidDataException>(() => Inspect((Codex, """{"name":"demo"}"""), (Alpha, Good), (Beta, Good)));
+
+    [Theory]
+    [InlineData("../outside")]
+    [InlineData("/outside")]
+    [InlineData("skills\\outside")]
+    [InlineData("C:/absolute")]
+    [InlineData("skills/alpha/nul.txt")]
+    [InlineData("skills/alpha/file:stream")]
+    [InlineData("skills/alpha./reference.md")]
+    [InlineData("Skills/beta/SKILL.md")]
+    [InlineData("skills/alpha/skill.md")]
+    [InlineData("skills/alpha/SKILL.md/extra")]
+    [InlineData("skills/alpha")]
+    public void Unsafe_or_ambiguous_entries_reject_the_whole_package(string path) =>
+        Assert.Throws<InvalidDataException>(() => Inspect(("plugin.json", Portable), (Alpha, Good), (path, "text")));
+
+    [Theory]
+    [InlineData("Beta")]
+    [InlineData("beta")]
+    public void Nested_skills_are_ambiguous_regardless_of_sort_order(string child) =>
+        Assert.Throws<InvalidDataException>(() => Inspect((Codex, """{"name":"demo","skills":"skills/alpha"}"""),
+            (Alpha, Good), ($"skills/alpha/{child}/SKILL.md", Good.Replace("alpha", "beta"))));
+
+    [Fact]
+    public void Manifest_size_is_bounded_before_parsing() =>
+        Assert.Throws<InvalidDataException>(() => Inspect(("plugin.json", Portable + new string(' ', 256 * 1024)), (Alpha, Good)));
+
+    [Fact]
+    public void A_large_resource_cannot_hide_behind_compression() =>
+        Assert.Throws<InvalidDataException>(() => Inspect(("plugin.json", Portable), (Alpha, Good),
+            ("skills/alpha/large.md", new string('x', 4 * 1024 * 1024 + 1))));
+
+    private static PluginInspection Inspect(params (string Path, string Text)[] files)
+    {
+        using var output = new MemoryStream();
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (path, text) in files)
+            {
+                using var file = zip.CreateEntry(path).Open();
+                file.Write(Encoding.UTF8.GetBytes(text));
+            }
+        }
+        return PluginReader.InspectZip(output.ToArray());
+    }
+
+    private sealed class TempFolder : IDisposable
+    {
+        public DirectoryInfo Root { get; } = Directory.CreateTempSubdirectory();
+        public void Dispose() => Root.Delete(recursive: true);
+    }
+}

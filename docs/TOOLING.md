@@ -19,7 +19,7 @@ dotnet build -c Release
 # Test
 dotnet test -c Release
 
-# Pack (only Netclaw.SkillClient)
+# Pack the client, plugin reader and CLI
 dotnet pack -c Release -o ./bin/nuget
 
 # Build container locally
@@ -51,7 +51,7 @@ Triggers: Push to dev/main, PRs
 | Job | Runs On | Purpose |
 |-----|---------|---------|
 | Test | ubuntu + windows | Build and test |
-| NuGet Pack | ubuntu | Pack client library, upload artifacts |
+| NuGet Pack | ubuntu | Pack the client, plugin reader and CLI, upload artifacts |
 | Docker Build | ubuntu | Validate container builds |
 
 ### Publish NuGet (`publish_nuget.yml`)
