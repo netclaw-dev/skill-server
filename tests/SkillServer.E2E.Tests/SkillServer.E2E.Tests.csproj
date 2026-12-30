@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>$(NetLibVersion)</TargetFramework>
+    <TargetFramework>$(NetTestVersion)</TargetFramework>
     <RootNamespace>SkillServer.E2E.Tests</RootNamespace>
     <AssemblyName>SkillServer.E2E.Tests</AssemblyName>
     <IsPackable>false</IsPackable>

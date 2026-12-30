@@ -33,7 +33,7 @@ public sealed partial class SubAgentUploadService
             .Build();
     }
 
-    public async Task<SubAgentUploadResult> UploadSubAgentAsync(
+    public async Task<UploadResult> UploadSubAgentAsync(
         SkillName name,
         SkillVersionString version,
         Stream content,
@@ -44,36 +44,36 @@ public sealed partial class SubAgentUploadService
 
         var parsed = Parse(agentMdContent);
         if (parsed is null)
-            return SubAgentUploadResult.Failed("Invalid agent.md: missing or invalid YAML frontmatter.");
+            return new UploadRejected("Invalid agent.md: missing or invalid YAML frontmatter.");
 
         var frontmatter = parsed.Value.Frontmatter;
         if (string.IsNullOrWhiteSpace(frontmatter.Name))
-            return SubAgentUploadResult.Failed("agent.md must have a name in frontmatter.");
+            return new UploadRejected("agent.md must have a name in frontmatter.");
 
         if (!SkillName.TryCreate(frontmatter.Name, out var frontmatterName))
-            return SubAgentUploadResult.Failed("Invalid sub-agent name. Must be 1-64 lowercase alphanumeric characters and hyphens.");
+            return new UploadRejected("Invalid sub-agent name. Must be 1-64 lowercase alphanumeric characters and hyphens.");
 
         if (!frontmatterName.Value.Value.Equals(name.Value, StringComparison.OrdinalIgnoreCase))
-            return SubAgentUploadResult.Failed($"Frontmatter name '{frontmatter.Name}' does not match upload name '{name.Value}'.");
+            return new UploadRejected($"Frontmatter name '{frontmatter.Name}' does not match upload name '{name.Value}'.");
 
         if (string.IsNullOrWhiteSpace(frontmatter.Description))
-            return SubAgentUploadResult.Failed("agent.md must have a description in frontmatter.");
+            return new UploadRejected("agent.md must have a description in frontmatter.");
 
         if (string.IsNullOrWhiteSpace(parsed.Value.Body))
-            return SubAgentUploadResult.Failed("agent.md must have a non-empty prompt body.");
+            return new UploadRejected("agent.md must have a non-empty prompt body.");
 
         if (!TryNormalizeModelRole(frontmatter.ModelRole, out var modelRole))
-            return SubAgentUploadResult.Failed("Invalid modelRole. Must be 'Compaction' or 'Main'.");
+            return new UploadRejected("Invalid modelRole. Must be 'Compaction' or 'Main'.");
 
         if (!TryNormalizeVisibility(frontmatter.Visibility, out var visibility))
-            return SubAgentUploadResult.Failed("Invalid visibility. Must be 'user-facing' or 'internal'.");
+            return new UploadRejected("Invalid visibility. Must be 'user-facing' or 'internal'.");
 
         var timeoutSeconds = frontmatter.TimeoutSeconds ?? 60;
         if (timeoutSeconds is < 5 or > 600)
-            return SubAgentUploadResult.Failed("Invalid timeoutSeconds. Must be between 5 and 600.");
+            return new UploadRejected("Invalid timeoutSeconds. Must be between 5 and 600.");
 
         if (frontmatter.PrefillTimeoutSeconds is < 5 or > 3600)
-            return SubAgentUploadResult.Failed("Invalid prefillTimeoutSeconds. Must be between 5 and 3600.");
+            return new UploadRejected("Invalid prefillTimeoutSeconds. Must be between 5 and 3600.");
 
         var subAgent = await _repository.GetSubAgentByNameAsync(name.Value, ct);
         long subAgentId;
@@ -89,7 +89,7 @@ public sealed partial class SubAgentUploadService
 
             var existingVersion = await _repository.GetVersionAsync(subAgentId, version.Value, ct);
             if (existingVersion is not null)
-                return SubAgentUploadResult.DuplicateVersion($"Version {version.Value} already exists for sub-agent {name.Value}.");
+                return new DuplicateVersion($"Version {version.Value} already exists for sub-agent {name.Value}.");
         }
 
         var contentBytes = Encoding.UTF8.GetBytes(agentMdContent);
@@ -113,7 +113,7 @@ public sealed partial class SubAgentUploadService
 
         _logger.LogInformation("Uploaded sub-agent {Name} version {Version} ({Digest})", name.Value, version.Value, parsedDigest.Value);
 
-        return SubAgentUploadResult.Succeeded(name, version, parsedDigest);
+        return new Uploaded(name, version, parsedDigest);
     }
 
     private ParsedSubAgent? Parse(string content)
@@ -188,25 +188,6 @@ public sealed partial class SubAgentUploadService
 
     [GeneratedRegex(@"^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n)?(.*)$", RegexOptions.Singleline)]
     private static partial Regex FrontmatterRegex();
-}
-
-public sealed record SubAgentUploadResult
-{
-    public required bool Success { get; init; }
-    public SkillName? Name { get; init; }
-    public SkillVersionString? Version { get; init; }
-    public Sha256Digest? Digest { get; init; }
-    public string? Error { get; init; }
-    public bool IsDuplicateVersion { get; init; }
-
-    public static SubAgentUploadResult Succeeded(SkillName name, SkillVersionString version, Sha256Digest digest) =>
-        new() { Success = true, Name = name, Version = version, Digest = digest };
-
-    public static SubAgentUploadResult Failed(string error) =>
-        new() { Success = false, Error = error };
-
-    public static SubAgentUploadResult DuplicateVersion(string error) =>
-        new() { Success = false, Error = error, IsDuplicateVersion = true };
 }
 
 internal readonly record struct ParsedSubAgent(SubAgentFrontmatter Frontmatter, string Body);

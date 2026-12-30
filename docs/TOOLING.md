@@ -4,7 +4,7 @@
 
 | Tool | Installation | Purpose |
 |------|--------------|---------|
-| .NET SDK 10.0 | [dotnet.microsoft.com](https://dotnet.microsoft.com) | Build, test, publish |
+| .NET 11 SDK matching [global.json](../global.json) | [dotnet.microsoft.com](https://dotnet.microsoft.com) | Build, test, publish |
 | Incrementalist | `dotnet tool restore` | Release notes from commits |
 
 ## Build Commands

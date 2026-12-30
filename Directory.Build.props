@@ -12,11 +12,10 @@
   </PropertyGroup>
   <!-- C# Language Settings -->
   <PropertyGroup>
-    <LangVersion>latest</LangVersion>
+    <!-- Let each target select C# so .NET 10 packages keep their supported language version. -->
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
   <!-- Version Management -->
   <PropertyGroup>
@@ -34,7 +33,8 @@
   <!-- Target Framework Definitions -->
   <PropertyGroup>
     <NetLibVersion>net10.0</NetLibVersion>
-    <NetTestVersion>net10.0</NetTestVersion>
+    <NetServerVersion>net11.0</NetServerVersion>
+    <NetTestVersion>$(NetServerVersion)</NetTestVersion>
   </PropertyGroup>
   <!-- SourceLink Configuration -->
   <PropertyGroup>

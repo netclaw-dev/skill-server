@@ -45,13 +45,16 @@ SkillServer is a self-hosted skill registry for AI agents, enabling organization
 |---------|---------|----------|
 | `src/SkillServer` | ASP.NET Core server | No (container) |
 | `src/Netclaw.SkillClient` | .NET client library | Yes (NuGet) |
+| `src/Netclaw.AgentPlugins` | Local plugin inspection | Yes (NuGet) |
+| `src/Netclaw.SkillServer.Cli` | Publishing and management | Yes (tool) |
 | `src/SkillServer.AppHost` | Aspire local dev host | No |
 | `tests/SkillServer.Tests` | Unit tests | No |
 | `tests/SkillServer.Integration.Tests` | Integration tests | No |
 
 ## Tech Stack
 
-- **.NET 10** - Target framework
+- **.NET 11 and C# 15** for the server, Aspire AppHost and test projects
+- **.NET 10** for the CLI, HTTP client and plugin reader
 - **ASP.NET Core Minimal APIs** - HTTP layer
 - **SQLite + Dapper** - Metadata storage (AOT-compatible)
 - **System.Text.Json** - Serialization (source-generated, AOT-ready)

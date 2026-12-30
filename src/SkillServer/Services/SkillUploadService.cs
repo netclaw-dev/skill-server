@@ -42,7 +42,7 @@ public sealed partial class SkillUploadService
     /// <summary>
     /// Uploads a skill from a SKILL.md file.
     /// </summary>
-    public async Task<SkillUploadResult> UploadSkillMdAsync(
+    public async Task<UploadResult> UploadSkillMdAsync(
         SkillName name,
         SkillVersionString version,
         Stream content,
@@ -58,26 +58,26 @@ public sealed partial class SkillUploadService
         var frontmatter = ParseFrontmatter(skillMdContent);
         if (frontmatter is null)
         {
-            return SkillUploadResult.Failed("Invalid SKILL.md: missing or invalid YAML frontmatter.");
+            return new UploadRejected("Invalid SKILL.md: missing or invalid YAML frontmatter.");
         }
 
         // Validate frontmatter name matches
         if (!string.IsNullOrEmpty(frontmatter.Name) && !frontmatter.Name.Equals(name.Value, StringComparison.OrdinalIgnoreCase))
         {
-            return SkillUploadResult.Failed($"Frontmatter name '{frontmatter.Name}' does not match upload name '{name.Value}'.");
+            return new UploadRejected($"Frontmatter name '{frontmatter.Name}' does not match upload name '{name.Value}'.");
         }
 
         var description = frontmatter.Description;
         if (string.IsNullOrWhiteSpace(description))
         {
-            return SkillUploadResult.Failed("SKILL.md must have a description in frontmatter.");
+            return new UploadRejected("SKILL.md must have a description in frontmatter.");
         }
 
         string? routesToSubagent = null;
         if (frontmatter.Metadata?.TryGetValue("subagent", out var subagent) == true)
         {
             if (!SkillName.TryCreate(subagent, out var subagentName))
-                return SkillUploadResult.Failed("Invalid metadata.subagent value. Must be a valid lowercase kebab-case sub-agent name.");
+                return new UploadRejected("Invalid metadata.subagent value. Must be a valid lowercase kebab-case sub-agent name.");
 
             routesToSubagent = subagentName.Value.Value;
         }
@@ -103,7 +103,7 @@ public sealed partial class SkillUploadService
             var existingVersion = await _repository.GetVersionAsync(skillId, version.Value, ct);
             if (existingVersion is not null)
             {
-                return SkillUploadResult.DuplicateVersion($"Version {version.Value} already exists for skill {name.Value}.");
+                return new DuplicateVersion($"Version {version.Value} already exists for skill {name.Value}.");
             }
         }
 
@@ -124,13 +124,13 @@ public sealed partial class SkillUploadService
 
         _logger.LogInformation("Uploaded skill {Name} version {Version} ({Digest})", name.Value, version.Value, parsedDigest.Value);
 
-        return SkillUploadResult.Succeeded(name, version, parsedDigest);
+        return new Uploaded(name, version, parsedDigest);
     }
 
     /// <summary>
     /// Uploads a skill with additional resource files.
     /// </summary>
-    public async Task<SkillUploadResult> UploadSkillWithResourcesAsync(
+    public async Task<UploadResult> UploadSkillWithResourcesAsync(
         SkillName name,
         SkillVersionString version,
         Stream skillMdContent,
@@ -156,15 +156,15 @@ public sealed partial class SkillUploadService
         // First upload the SKILL.md
         using var skillMdUploadStream = new MemoryStream(skillMdBytes, writable: false);
         var result = await UploadSkillMdAsync(name, version, skillMdUploadStream, category, ct);
-        if (!result.Success)
+        if (result is not Uploaded)
             return result;
 
         // Get the version ID
         var skill = await _repository.GetSkillByNameAsync(name.Value, ct);
-        if (skill is null) return SkillUploadResult.Failed("Skill not found after upload.");
+        if (skill is null) return new UploadRejected("Skill not found after upload.");
 
         var skillVersion = await _repository.GetVersionAsync(skill.Id, version.Value, ct);
-        if (skillVersion is null) return SkillUploadResult.Failed("Version not found after upload.");
+        if (skillVersion is null) return new UploadRejected("Version not found after upload.");
 
         // Store resource files
         foreach (var resource in resourceContents)
@@ -275,28 +275,6 @@ public sealed partial class SkillUploadService
 }
 
 public readonly record struct SkillResourceUpload(ResourcePath Path, Stream Content, int? UnixMode);
-
-/// <summary>
-/// Result of a skill upload operation.
-/// </summary>
-public sealed record SkillUploadResult
-{
-    public required bool Success { get; init; }
-    public SkillName? Name { get; init; }
-    public SkillVersionString? Version { get; init; }
-    public Sha256Digest? Digest { get; init; }
-    public string? Error { get; init; }
-    public bool IsDuplicateVersion { get; init; }
-
-    public static SkillUploadResult Succeeded(SkillName name, SkillVersionString version, Sha256Digest digest) =>
-        new() { Success = true, Name = name, Version = version, Digest = digest };
-
-    public static SkillUploadResult Failed(string error) =>
-        new() { Success = false, Error = error };
-
-    public static SkillUploadResult DuplicateVersion(string error) =>
-        new() { Success = false, Error = error, IsDuplicateVersion = true };
-}
 
 /// <summary>
 /// SKILL.md frontmatter structure.

@@ -473,7 +473,7 @@ public static class Endpoints
             var result = await uploadService.UploadSkillWithResourcesAsync(
                 skillName.Value, skillVersion.Value, stream, resources, category, ct);
 
-            return HandleUploadResult(result, configuration);
+            return HandleUploadResult(result, uploaded => SkillCreated(uploaded, configuration));
         }
         finally
         {
@@ -550,35 +550,33 @@ public static class Endpoints
         return true;
     }
 
-    private static IResult HandleUploadResult(SkillUploadResult result, IConfiguration configuration)
-    {
-        if (!result.Success)
+    private static IResult HandleUploadResult(UploadResult result, Func<Uploaded, IResult> created) =>
+        result switch
         {
-            if (result.IsDuplicateVersion)
+            Uploaded upload => created(upload),
+            DuplicateVersion duplicate => Results.Conflict(new ErrorResponse
             {
-                return Results.Conflict(new ErrorResponse
-                {
-                    Error = "duplicate_version",
-                    Message = result.Error ?? "Version already exists."
-                });
-            }
-
-            return Results.BadRequest(new ErrorResponse
+                Error = "duplicate_version",
+                Message = duplicate.Reason
+            }),
+            UploadRejected rejected => Results.BadRequest(new ErrorResponse
             {
                 Error = "upload_failed",
-                Message = result.Error ?? "Upload failed."
-            });
-        }
+                Message = rejected.Reason
+            })
+        };
 
+    private static IResult SkillCreated(Uploaded result, IConfiguration configuration)
+    {
         var baseUrl = configuration["SkillServer:BaseUrl"]?.TrimEnd('/') ?? "http://localhost:8080";
 
         return Results.Created(
             $"/api/v1/skills/{result.Name}/{result.Version}",
             new SkillUploadResponse
             {
-                Name = result.Name!.Value.Value,
-                Version = result.Version!.Value.Value,
-                Sha256 = result.Digest!.Value.Value,
+                Name = result.Name.Value,
+                Version = result.Version.Value,
+                Sha256 = result.Digest.Value,
                 Url = $"{baseUrl}/api/v1/skills/{result.Name}/{result.Version}/SKILL.md"
             });
     }
@@ -782,37 +780,19 @@ public static class Endpoints
 
         await using var stream = file.OpenReadStream();
         var result = await uploadService.UploadSubAgentAsync(subAgentName.Value, subAgentVersion.Value, stream, ct);
-        return HandleSubAgentUploadResult(result, configuration);
+        return HandleUploadResult(result, uploaded => SubAgentCreated(uploaded, configuration));
     }
 
-    private static IResult HandleSubAgentUploadResult(SubAgentUploadResult result, IConfiguration configuration)
+    private static IResult SubAgentCreated(Uploaded result, IConfiguration configuration)
     {
-        if (!result.Success)
-        {
-            if (result.IsDuplicateVersion)
-            {
-                return Results.Conflict(new ErrorResponse
-                {
-                    Error = "duplicate_version",
-                    Message = result.Error ?? "Version already exists."
-                });
-            }
-
-            return Results.BadRequest(new ErrorResponse
-            {
-                Error = "upload_failed",
-                Message = result.Error ?? "Upload failed."
-            });
-        }
-
         var baseUrl = configuration["SkillServer:BaseUrl"]?.TrimEnd('/') ?? "http://localhost:8080";
         return Results.Created(
             $"/api/v1/subagents/{result.Name}/{result.Version}",
             new SubAgentUploadResponse
             {
-                Name = result.Name!.Value.Value,
-                Version = result.Version!.Value.Value,
-                Sha256 = result.Digest!.Value.Value,
+                Name = result.Name.Value,
+                Version = result.Version.Value,
+                Sha256 = result.Digest.Value,
                 Url = $"{baseUrl}/api/v1/subagents/{result.Name}/{result.Version}/agent.md"
             });
     }
