@@ -29,21 +29,13 @@ public sealed class ApiKeyService
     {
         var rawKey = GenerateRawKey();
         var keyHash = HashKey(rawKey);
-        var now = DateTimeOffset.UtcNow;
 
-        var id = await _repository.CreateKeyAsync(label, keyHash, expiresAt, ct);
+        var storedKey = await _repository.CreateKeyAsync(label, keyHash, expiresAt, ct);
 
         _authEnabled = 1;
-        _logger.LogInformation("Created API key '{Label}' (id={Id})", label, id);
+        _logger.LogInformation("Created API key '{Label}' (id={Id})", label, storedKey.Id);
 
-        return (rawKey, new ApiKey
-        {
-            Id = id,
-            Label = label,
-            KeyHash = keyHash,
-            CreatedAt = now,
-            ExpiresAt = expiresAt
-        });
+        return (rawKey, storedKey);
     }
 
     public async Task<bool> ValidateKeyAsync(string rawKey, CancellationToken ct = default)

@@ -10,28 +10,14 @@ using SkillServer.Models;
 
 namespace SkillServer.Data;
 
-/// <summary>
-/// Initializes Dapper type handlers for SQLite.
-/// </summary>
-public static class DapperConfiguration
+// Registered at module scope so Dapper.AOT can bind the SQLite conversion at compile time.
+internal sealed class DateTimeOffsetHandler : SqlMapper.TypeHandler<DateTimeOffset>
 {
-    private static bool _initialized;
+    public override void SetValue(IDbDataParameter parameter, DateTimeOffset value) =>
+        parameter.Value = value.ToString("O");
 
-    public static void Initialize()
-    {
-        if (_initialized) return;
-        SqlMapper.AddTypeHandler(new DateTimeOffsetHandler());
-        _initialized = true;
-    }
-
-    private sealed class DateTimeOffsetHandler : SqlMapper.TypeHandler<DateTimeOffset>
-    {
-        public override void SetValue(IDbDataParameter parameter, DateTimeOffset value) =>
-            parameter.Value = value.ToString("O");
-
-        public override DateTimeOffset Parse(object value) =>
-            DateTimeOffset.Parse(value.ToString()!);
-    }
+    public override DateTimeOffset Parse(object value) =>
+        DateTimeOffset.Parse(value.ToString()!);
 }
 
 /// <summary>
@@ -43,7 +29,6 @@ public sealed class SkillRepository
 
     public SkillRepository(DatabaseInitializer initializer)
     {
-        DapperConfiguration.Initialize();
         _connectionString = initializer.ConnectionString;
     }
 

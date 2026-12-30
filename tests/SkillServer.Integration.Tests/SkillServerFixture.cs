@@ -4,7 +4,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Netclaw.SkillClient;
+using SkillServer.Data;
 using Xunit;
 
 namespace SkillServer.Integration.Tests;
@@ -18,6 +20,9 @@ public sealed class SkillServerFixture : IAsyncLifetime
     private HttpClient? _authHttpClient;
     private SkillServerClient? _client;
     private SkillServerClient? _authClient;
+
+    public ApiKeyRepository ApiKeys => _factory?.Services.GetRequiredService<ApiKeyRepository>()
+        ?? throw new InvalidOperationException("Server not initialized");
 
     public HttpClient HttpClient => _httpClient
         ?? throw new InvalidOperationException("HttpClient not initialized");

@@ -32,6 +32,18 @@ dotnet run --project src/SkillServer
 dotnet run --project src/SkillServer.AppHost
 ```
 
+## Native AOT on Linux x64
+
+Native publishing is opt-in. Install Clang and the zlib development headers, then run from the repository root.
+
+```bash
+dotnet publish src/SkillServer/SkillServer.csproj -c Release -r linux-x64 -p:PublishAot=true -o ./bin/native
+cd ./bin/native
+SkillServer__DataPath="$(mktemp -d)" ./SkillServer --urls http://127.0.0.1:5080
+```
+
+Keep the publish directory together. The server needs the SQLite native library, migrations and web assets. Check `curl -fsS http://127.0.0.1:5080/health` in another terminal. For upload and restart checks, set `SKILLSERVER__APIKEY` to a temporary value before startup and reuse the same data directory on the second run. The normal container build remains managed.
+
 ## Scripts
 
 | Script | Purpose |

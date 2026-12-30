@@ -639,13 +639,26 @@ public sealed class SkillServerIntegrationTests
     }
 
     [Fact]
+    public async Task ApiKeyRepository_HonorsCancellationBeforeExecutingQueries()
+    {
+        var keys = _fixture.ApiKeys;
+        var ct = new CancellationToken(canceled: true);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => keys.CreateKeyAsync("cancelled", "unused", null, ct));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => keys.GetKeyByHashAsync("unused", ct));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => keys.GetAllKeysAsync(ct));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => keys.DeleteKeyIfNotLastAsync(0, ct));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => keys.AnyKeysExistAsync(ct));
+    }
+
+    [Fact]
     public async Task ApiKeyManagement_CreateListDelete_EndToEnd()
     {
         var ct = TestContext.Current.CancellationToken;
 
-        // Create a new key
+        var expiresAt = DateTimeOffset.UtcNow.AddDays(1);
         var createResponse = await _fixture.AuthenticatedHttpClient.PostAsJsonAsync("/api/v1/api-keys",
-            new { label = "test-key" }, ct);
+            new { label = "test-key", expiresAt }, ct);
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
 
         var jsonOptions = new JsonSerializerOptions
@@ -663,7 +676,10 @@ public sealed class SkillServerIntegrationTests
 
         var keys = await listResponse.Content.ReadFromJsonAsync<IReadOnlyList<Netclaw.SkillClient.ApiKeySummary>>(jsonOptions, ct);
         Assert.NotNull(keys);
-        Assert.Contains(keys, k => k.Label == "test-key");
+        var listed = Assert.Single(keys, key => key.Id == created.Id);
+        Assert.Equal("test-key", listed.Label);
+        Assert.Equal(expiresAt, listed.ExpiresAt);
+        Assert.Equal(created.CreatedAt, listed.CreatedAt);
 
         // Delete the new key (not the bootstrap key)
         var deleteResponse = await _fixture.AuthenticatedHttpClient.DeleteAsync($"/api/v1/api-keys/{created.Id}", ct);
