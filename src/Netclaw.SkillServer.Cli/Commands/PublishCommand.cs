@@ -21,20 +21,19 @@ internal static class PublishCommand
         }
 
         var path = args.Positional[0];
-        var skill = SkillDirectoryScanner.ScanDirectory(path);
+        var skill = SkillDirectoryScanner.ScanDirectory(path, args.VersionOverride);
 
         if (skill is null)
         {
             ConsoleOutput.WriteError($"Error: No valid SKILL.md found in '{path}'.");
-            ConsoleOutput.WriteError("The SKILL.md must have YAML frontmatter with 'name' and 'version' fields.");
+            ConsoleOutput.WriteError("Specify a name in SKILL.md and a version in frontmatter or with --version <version>.");
             return 1;
         }
 
-        var options = new PublishOptions(args.VersionOverride, args.Force, args.DryRun, args.Verbose);
-        var version = options.VersionOverride ?? skill.Version;
+        var options = new PublishOptions(Force: args.Force, DryRun: args.DryRun, Verbose: args.Verbose);
 
         if (!args.DryRun)
-            ConsoleOutput.WriteInfo($"Publishing {skill.Name}@{version}...");
+            ConsoleOutput.WriteInfo($"Publishing {skill.Name}@{skill.Version}...");
 
         var orchestrator = new PublishOrchestrator(client);
         var result = await orchestrator.PublishAsync(skill, options);
@@ -77,7 +76,7 @@ internal static class PublishCommand
         Console.WriteLine("  <path>                Path to skill directory containing SKILL.md");
         Console.WriteLine();
         Console.WriteLine("Options:");
-        Console.WriteLine("  --version <version>   Override the version from frontmatter");
+        Console.WriteLine("  --version <version>   Set the publication version (overrides frontmatter)");
         Console.WriteLine("  --force, -f           Delete existing version before re-publishing");
         Console.WriteLine("  --dry-run             Show what would be published without uploading");
         Console.WriteLine("  --verbose, -v         Show detailed upload progress");

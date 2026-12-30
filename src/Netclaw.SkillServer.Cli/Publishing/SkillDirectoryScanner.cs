@@ -34,7 +34,7 @@ internal static partial class SkillDirectoryScanner
     [GeneratedRegex(@"^---\s*\n(.*?)\n---", RegexOptions.Singleline)]
     private static partial Regex FrontmatterRegex();
 
-    public static ScannedSkill? ScanDirectory(string directoryPath)
+    public static ScannedSkill? ScanDirectory(string directoryPath, string? versionOverride = null)
     {
         var dir = Path.GetFullPath(directoryPath);
         if (!Directory.Exists(dir))
@@ -50,7 +50,7 @@ internal static partial class SkillDirectoryScanner
             return null;
 
         var name = frontmatter.GetValueOrDefault("name");
-        var version = frontmatter.GetValueOrDefault("version");
+        var version = versionOverride ?? frontmatter.GetValueOrDefault("version");
         var category = frontmatter.GetValueOrDefault("category");
         var description = frontmatter.GetValueOrDefault("description");
 

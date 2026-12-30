@@ -39,7 +39,7 @@ internal static class CliArgsParser
         string? versionOverride = null, search = null, label = null, expiresAt = null;
         string? configKey = null, configValue = null;
         int? skip = null, take = null;
-        bool verbose = false, help = false, version = false, force = false, dryRun = false, yes = false;
+        bool verbose = false, help = false, version = false, force = false, yes = false;
 
         var command = "";
         var subCommand = "";
@@ -87,6 +87,12 @@ internal static class CliArgsParser
                 case "--version" when command == "":
                     version = true;
                     break;
+                case "--version" when (command is "publish" or "verify") &&
+                                      (i + 1 == args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal)
+                                       || args[i + 1] is "-f" or "-v" or "-V" or "-h" or "-y"):
+                    // An empty explicit value fails validation instead of falling back to the file version.
+                    versionOverride = string.Empty;
+                    break;
                 case "--version" when i + 1 < args.Length:
                     versionOverride = args[++i];
                     break;
@@ -113,9 +119,6 @@ internal static class CliArgsParser
                     break;
                 case "--force" or "-f":
                     force = true;
-                    break;
-                case "--dry-run":
-                    dryRun = true;
                     break;
                 case "--yes" or "-y":
                     yes = true;
@@ -154,7 +157,8 @@ internal static class CliArgsParser
             Help = help,
             Version = version,
             Force = force,
-            DryRun = dryRun,
+            // A malformed option can consume the next token. Never let it turn a preview into a write.
+            DryRun = args.Contains("--dry-run"),
             Yes = yes,
             VersionOverride = versionOverride,
             Search = search,
