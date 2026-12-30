@@ -45,6 +45,26 @@ public sealed class CliArgsParserTests
         Assert.Equal("./my-skill", result.Positional[0]);
     }
 
+    [Theory]
+    [InlineData("--version")]
+    [InlineData("--output")]
+    public void Parse_MissingValueDoesNotConsumeDryRun(string option)
+    {
+        var result = CliArgsParser.Parse(["publish", "./my-skill", option, "--dry-run", "--force"]);
+
+        Assert.True(result.DryRun);
+    }
+
+    [Theory]
+    [InlineData("--force")]
+    [InlineData("-y")]
+    public void Parse_MissingVersionDoesNotUseFlagAsVersion(string flag)
+    {
+        var result = CliArgsParser.Parse(["publish", "./my-skill", "--version", flag]);
+
+        Assert.Equal(string.Empty, result.VersionOverride);
+    }
+
     [Fact]
     public void Parse_PublishCommand_WithAllFlags()
     {

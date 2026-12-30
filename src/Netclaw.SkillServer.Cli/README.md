@@ -56,7 +56,7 @@ Priority: CLI flags > environment variables > config file (`~/.skillserver/confi
 # Publish a single skill (reads name/version from SKILL.md frontmatter)
 skillserver publish ./my-skill
 
-# Override version
+# Supply a publication version even if SKILL.md has none. This overrides an embedded version.
 skillserver publish ./my-skill --version 2.0.0-rc.1
 
 # Re-publish (idempotent -- skips if version exists)
@@ -114,6 +114,7 @@ skillserver list-subagents --output json
 ```bash
 # Verify local files match the published version
 skillserver verify ./my-skill
+skillserver verify ./my-skill --version 2.0.0-rc.1
 ```
 
 ### Sub-Agent Files

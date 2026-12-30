@@ -18,7 +18,6 @@ internal enum PublishOutcome
 }
 
 internal readonly record struct PublishOptions(
-    string? VersionOverride = null,
     bool Force = false,
     bool DryRun = false,
     bool Verbose = false);
@@ -44,7 +43,7 @@ internal sealed class PublishOrchestrator
         PublishOptions options,
         CancellationToken ct = default)
     {
-        var version = options.VersionOverride ?? skill.Version;
+        var version = skill.Version;
 
         if (options.DryRun)
         {

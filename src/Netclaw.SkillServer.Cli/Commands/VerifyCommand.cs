@@ -22,15 +22,16 @@ internal static class VerifyCommand
         }
 
         var path = args.Positional[0];
-        var skill = SkillDirectoryScanner.ScanDirectory(path);
+        var skill = SkillDirectoryScanner.ScanDirectory(path, args.VersionOverride);
 
         if (skill is null)
         {
             ConsoleOutput.WriteError($"Error: No valid SKILL.md found in '{path}'.");
+            ConsoleOutput.WriteError("Specify a name in SKILL.md and a version in frontmatter or with --version <version>.");
             return 1;
         }
 
-        var version = args.VersionOverride ?? skill.Version;
+        var version = skill.Version;
         ConsoleOutput.WriteInfo($"Verifying {skill.Name}@{version}...");
 
         try
