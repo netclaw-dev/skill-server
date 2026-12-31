@@ -2,7 +2,10 @@
   <PropertyGroup>
     <TargetFramework>$(NetLibVersion)</TargetFramework>
     <RootNamespace>SkillGuard</RootNamespace>
-    <IsPackable>false</IsPackable>
+    <PackageId>SkillGuard</PackageId>
+    <Description>Screen agent skills and their companion files locally in .NET with ONNX Runtime. Petabridge's C# implementation of SkillGuard by 416rehman includes the SkillGuard Fast model by watchdogsrox.</Description>
+    <PackageTags>$(PackageTags);skillguard;onnx;security;nativeaot</PackageTags>
+    <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
@@ -16,9 +19,12 @@
   <ItemGroup>
     <None Remove="$(MSBuildThisFileDirectory)..\..\README.md" />
     <None Update="README.md" Pack="true" PackagePath="\" />
-    <None Update="Model/*" TargetPath="skillguard/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="LICENSE.txt;THIRD-PARTY-NOTICES.md" TargetPath="skillguard/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="$(PkgMicrosoft_ML_OnnxRuntime)/LICENSE" Link="skillguard/ONNX-Runtime-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="$(PkgMicrosoft_ML_OnnxRuntime)/ThirdPartyNotices.txt" Link="skillguard/ONNX-Runtime-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="SkillGuard.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Update="Model/*;LICENSE.txt;THIRD-PARTY-NOTICES.md"
+          TargetPath="skillguard/%(Filename)%(Extension)" Pack="true" PackagePath="buildTransitive/skillguard/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(PkgMicrosoft_ML_OnnxRuntime)/LICENSE;$(PkgMicrosoft_ML_OnnxRuntime)/ThirdPartyNotices.txt"
+          Link="skillguard/ONNX-Runtime-%(Filename).txt" Pack="true" PackagePath="buildTransitive/onnx/"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
