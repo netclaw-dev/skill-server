@@ -66,8 +66,9 @@ jobs:
           - rid: linux-arm64
             os: ubuntu-latest
             archive: tar
+          # Publish a complete immutable release. Run the Mac binary separately after publication.
           - rid: osx-arm64
-            os: macos-latest
+            os: ubuntu-latest
             archive: tar
           - rid: win-x64
             os: windows-latest
@@ -113,8 +114,14 @@ jobs:
           -p:FileVersion=${{ env.ASSEMBLY_VERSION }} \
           -o ./publish
 
+    - name: Check Apple Silicon executable
+      if: matrix.rid == 'osx-arm64'
+      run: |
+        test -x publish/skillserver
+        file publish/skillserver | grep -F 'Mach-O 64-bit arm64 executable'
+
     - name: "Smoke test"
-      if: matrix.rid != 'linux-arm64'
+      if: matrix.rid == 'linux-x64' || matrix.rid == 'win-x64'
       shell: bash
       run: |
         RID="${{ matrix.rid }}"
@@ -225,6 +232,14 @@ jobs:
         pattern: cli-*
         merge-multiple: true
         path: ./cli
+
+    - name: Check standalone downloads
+      working-directory: ./cli
+      run: |
+        version=${GITHUB_REF_NAME#v}
+        for suffix in linux-x64.tar.gz linux-arm64.tar.gz osx-arm64.tar.gz win-x64.zip; do
+          sha256sum --check "skillserver-$version-$suffix.sha256"
+        done
 
     - name: "NuGet login (OIDC)"
       uses: NuGet/login@v1

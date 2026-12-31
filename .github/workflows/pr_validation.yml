@@ -166,6 +166,13 @@ jobs:
           ./publish/linux-x64/skillserver --version
           ./publish/linux-x64/skillserver --help
 
+      - name: Cross-publish Apple Silicon CLI
+        run: |
+          dotnet publish src/Netclaw.SkillServer.Cli/Netclaw.SkillServer.Cli.csproj \
+            -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o ./publish/osx-arm64
+          test -x publish/osx-arm64/skillserver
+          file publish/osx-arm64/skillserver | grep -F 'Mach-O 64-bit arm64 executable'
+
   native-images:
     name: Native AOT (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
