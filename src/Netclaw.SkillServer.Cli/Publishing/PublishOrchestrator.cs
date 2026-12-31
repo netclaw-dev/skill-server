@@ -96,6 +96,7 @@ internal sealed class PublishOrchestrator
                     "Already published");
             }
 
+            ConsoleOutput.WarnIfSuspicious(skill.Name, version, uploadResponse.SkillGuardVerdict);
             return new PublishResult(skill.Name, version, PublishOutcome.Published,
                 Response: uploadResponse);
         }

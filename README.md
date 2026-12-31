@@ -112,6 +112,42 @@ Configuration is via environment variables or `appsettings.json`:
 | `SKILLSERVER__DATAPATH` | `./data` | Directory for SQLite database and blobs |
 | `SKILLSERVER__BASEURL` | `http://localhost:8080` | Base URL for generating absolute URLs in indexes |
 | `SKILLSERVER__APIKEY` | *(none)* | Initial API key, seeded on first run if no keys exist in DB |
+| `SKILLSERVER__SKILLGUARD__MODE` | `Off` | Set to `Normal` or `Strict` to screen new uploads |
+
+### SkillGuard upload scanning
+
+The server includes the [SkillGuard Fast model](src/SkillGuard.NET/README.md). When enabled, the server
+verifies the bundled files at startup and scores new skill and sub-agent uploads locally, before writing
+a blob or creating a version. It considers a skill and its submitted resources together. No network access
+or Python installation is required. Restart after changing the setting.
+
+The container sets `ORT_DISABLE_TELEMETRY=1` before ONNX Runtime starts. If you run the server outside
+Docker on Linux or macOS, set this variable before launch too. The server also disables optional runtime
+events through the API, which takes effect only after initialization.
+
+| Mode | Benign | Suspicious | Malicious |
+| --- | --- | --- | --- |
+| Off (default) | No scan | No scan | No scan |
+| Normal | Accept | Accept with a warning | Reject |
+| Strict | Accept | Reject | Reject |
+
+Accepted uploads retain the existing HTTP 201 receipt. Rejected uploads return HTTP 422
+(`skillguard_rejected`). The `SkillGuard-Verdict` header on scored responses is `benign`, `suspicious` or
+`malicious`. Duplicate versions still return HTTP 409 and skip scanning.
+
+With scanning enabled, the combined limit is 4 MiB of UTF-8 Markdown, UTF-8 resource names and resource bytes,
+with at most 256 resources. An oversized submission returns 413 (`skillguard_too_large`). The server runs one
+scan at a time and queues one more. A full queue or a failed scan returns 503 (`skillguard_unavailable`).
+Retry a 503 later. No upload is stored on any of these errors. Missing or altered model assets prevent
+startup when scanning is enabled. Off leaves the model unloaded.
+
+The publishing CLI prints warnings and errors to standard error with the item and version. A warning
+still means the upload succeeded. A single rejected upload exits with 1. Batch commands keep processing,
+count failures separately from duplicates and exit with 2 if any item failed. Prefer a new version over
+`--force`, which deletes the previous version before attempting the upload.
+
+Existing versions are not rescored. The model can miss harmful content and flag legitimate material.
+Keep reviewing unfamiliar sources and changes to shared skills.
 
 ## API Endpoints
 

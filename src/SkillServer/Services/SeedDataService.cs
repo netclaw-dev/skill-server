@@ -123,7 +123,10 @@ public sealed class SeedDataService
         {
             Uploaded => (LogLevel.Information, "Seeded"),
             DuplicateVersion => (LogLevel.Debug, "Already exists, skipping"),
-            UploadRejected rejected => (LogLevel.Warning, rejected.Reason)
+            UploadRejected rejected => (LogLevel.Warning, rejected.Reason),
+            UploadBlocked => (LogLevel.Warning, "Blocked by SkillGuard"),
+            UploadTooLarge => (LogLevel.Warning, "Exceeds SkillGuard scan limits"),
+            ScanUnavailable => (LogLevel.Warning, "SkillGuard scan unavailable")
         };
         _logger.Log(level, "Seeding {Kind} {Name} version {Version}: {Message}", kind, name, version.Value, message);
     }

@@ -68,6 +68,7 @@ internal static class PublishSubAgentCommand
                 return 0;
             }
 
+            ConsoleOutput.WarnIfSuspicious(subAgent.Name, version, response.SkillGuardVerdict);
             ConsoleOutput.WriteSuccess($"Published sub-agent {response.Name}@{response.Version}");
             ConsoleOutput.WriteDim($"  {response.Sha256}");
             ConsoleOutput.WriteDim($"  {response.Url}");
@@ -75,7 +76,8 @@ internal static class PublishSubAgentCommand
         }
         catch (HttpRequestException ex)
         {
-            return ConsoleOutput.HandleHttpError(ex);
+            ConsoleOutput.WriteError($"Failed {subAgent.Name}@{version}: {ex.Message}");
+            return 1;
         }
     }
 

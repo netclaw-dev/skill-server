@@ -31,6 +31,12 @@ internal static class ConsoleOutput
         if (IsTty) Console.ResetColor();
     }
 
+    public static void WarnIfSuspicious(string name, string version, string? verdict)
+    {
+        if (verdict == "suspicious")
+            WriteWarning($"Warning: SkillGuard flagged {name}@{version} as suspicious. The server accepted it. Review the published files.");
+    }
+
     public static void WriteInfo(string message)
     {
         Console.WriteLine(message);

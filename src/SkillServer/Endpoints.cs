@@ -6,6 +6,7 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Reflection;
 using System.Text.Json;
+using SkillGuard;
 using SkillServer.Data;
 using SkillServer.Models;
 using SkillServer.Services;
@@ -473,7 +474,7 @@ public static class Endpoints
             var result = await uploadService.UploadSkillWithResourcesAsync(
                 skillName.Value, skillVersion.Value, stream, resources, category, ct);
 
-            return HandleUploadResult(result, uploaded => SkillCreated(uploaded, configuration));
+            return HandleUploadResult(result, request.HttpContext.Response, uploaded => SkillCreated(uploaded, configuration));
         }
         finally
         {
@@ -550,10 +551,18 @@ public static class Endpoints
         return true;
     }
 
-    private static IResult HandleUploadResult(UploadResult result, Func<Uploaded, IResult> created) =>
-        result switch
+    private static IResult HandleUploadResult(UploadResult result, HttpResponse response, Func<Uploaded, IResult> created)
+    {
+        IResult WithVerdict(SkillVerdict? verdict, IResult outcome)
         {
-            Uploaded upload => created(upload),
+            if (verdict is { } value)
+                response.Headers["SkillGuard-Verdict"] = value.ToString().ToLowerInvariant();
+            return outcome;
+        }
+
+        return result switch
+        {
+            Uploaded upload => WithVerdict(upload.Verdict, created(upload)),
             DuplicateVersion duplicate => Results.Conflict(new ErrorResponse
             {
                 Error = "duplicate_version",
@@ -563,8 +572,24 @@ public static class Endpoints
             {
                 Error = "upload_failed",
                 Message = rejected.Reason
-            })
+            }),
+            UploadBlocked blocked => WithVerdict(blocked.Verdict, Results.UnprocessableEntity(new ErrorResponse
+            {
+                Error = "skillguard_rejected",
+                Message = "SkillGuard policy rejected the upload."
+            })),
+            UploadTooLarge => Results.Json(new ErrorResponse
+            {
+                Error = "skillguard_too_large",
+                Message = "The upload exceeds SkillGuard's scan size or resource count limit."
+            }, SkillServerJsonContext.Default.ErrorResponse, statusCode: StatusCodes.Status413PayloadTooLarge),
+            ScanUnavailable => Results.Json(new ErrorResponse
+            {
+                Error = "skillguard_unavailable",
+                Message = "SkillGuard could not scan the upload. Try again later."
+            }, SkillServerJsonContext.Default.ErrorResponse, statusCode: StatusCodes.Status503ServiceUnavailable)
         };
+    }
 
     private static IResult SkillCreated(Uploaded result, IConfiguration configuration)
     {
@@ -746,6 +771,7 @@ public static class Endpoints
         [FromForm] IFormFile file,
         [FromForm] string name,
         [FromForm] string version,
+        HttpResponse response,
         SubAgentUploadService uploadService,
         IConfiguration configuration,
         CancellationToken ct)
@@ -780,7 +806,7 @@ public static class Endpoints
 
         await using var stream = file.OpenReadStream();
         var result = await uploadService.UploadSubAgentAsync(subAgentName.Value, subAgentVersion.Value, stream, ct);
-        return HandleUploadResult(result, uploaded => SubAgentCreated(uploaded, configuration));
+        return HandleUploadResult(result, response, uploaded => SubAgentCreated(uploaded, configuration));
     }
 
     private static IResult SubAgentCreated(Uploaded result, IConfiguration configuration)
