@@ -69,10 +69,7 @@ public sealed partial class SkillServerClient
         CancellationToken ct = default)
     {
         using var response = await PostSubAgentAsync(name, version, agentMdContent, ct);
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync(
-            SkillServerClientJsonContext.Default.SubAgentUploadResponse,
-            ct))!;
+        return await ReadSubAgentUploadAsync(response, ct);
     }
 
     public async Task<SubAgentUploadResponse?> UploadSubAgentIfNotExistsAsync(
@@ -85,10 +82,15 @@ public sealed partial class SkillServerClient
         if (response.StatusCode == HttpStatusCode.Conflict)
             return null;
 
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync(
-            SkillServerClientJsonContext.Default.SubAgentUploadResponse,
-            ct))!;
+        return await ReadSubAgentUploadAsync(response, ct);
+    }
+
+    private static async Task<SubAgentUploadResponse> ReadSubAgentUploadAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        var verdict = EnsureUploadSuccess(response);
+        var upload = (await response.Content.ReadFromJsonAsync(
+            SkillServerClientJsonContext.Default.SubAgentUploadResponse, ct))!;
+        return verdict is null ? upload : upload with { SkillGuardVerdict = verdict };
     }
 
     public async Task DeleteSubAgentVersionAsync(string name, string version, CancellationToken ct = default)

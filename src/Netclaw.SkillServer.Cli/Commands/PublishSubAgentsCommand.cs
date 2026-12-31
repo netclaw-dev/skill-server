@@ -134,6 +134,7 @@ internal static class PublishSubAgentsCommand
                 ConsoleOutput.WriteDim($"  Uploading {subAgent.FilePath} ({FormatSize(stream.Length)})");
 
             var response = await client.UploadSubAgentIfNotExistsAsync(subAgent.Name, version, stream);
+            ConsoleOutput.WarnIfSuspicious(subAgent.Name, version, response?.SkillGuardVerdict);
             return response is null
                 ? new BatchPublishResult(BatchPublishOutcome.Skipped, "Already published")
                 : new BatchPublishResult(BatchPublishOutcome.Published, response.Sha256);

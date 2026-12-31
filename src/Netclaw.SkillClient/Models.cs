@@ -167,6 +167,10 @@ public sealed record CheckUpdateResponse
 
 public sealed record SkillUploadResponse
 {
+    /// <summary>Known SkillGuard verdict from the upload response header, if present.</summary>
+    [JsonIgnore]
+    public string? SkillGuardVerdict { get; internal init; }
+
     [JsonPropertyName("name")]
     public string Name { get; init; } = "";
 

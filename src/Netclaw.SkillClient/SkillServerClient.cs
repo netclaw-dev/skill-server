@@ -223,9 +223,7 @@ public sealed partial class SkillServerClient : IDisposable
         string? category = null, CancellationToken ct = default)
     {
         using var response = await PostSkillAsync(name, version, skillMdContent, resources, category, ct);
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync(
-            SkillServerClientJsonContext.Default.SkillUploadResponse, ct))!;
+        return await ReadSkillUploadAsync(response, ct);
     }
 
     public async Task<SkillUploadResponse?> UploadSkillIfNotExistsAsync(
@@ -252,9 +250,37 @@ public sealed partial class SkillServerClient : IDisposable
         if (response.StatusCode == HttpStatusCode.Conflict)
             return null;
 
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync(
+        return await ReadSkillUploadAsync(response, ct);
+    }
+
+    private static async Task<SkillUploadResponse> ReadSkillUploadAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        var verdict = EnsureUploadSuccess(response);
+        var upload = (await response.Content.ReadFromJsonAsync(
             SkillServerClientJsonContext.Default.SkillUploadResponse, ct))!;
+        return verdict is null ? upload : upload with { SkillGuardVerdict = verdict };
+    }
+
+    private static string? EnsureUploadSuccess(HttpResponseMessage response)
+    {
+        var verdict = response.Headers.NonValidated.TryGetValues("SkillGuard-Verdict", out var values)
+                      && values.Count == 1 ? values.First() : null;
+
+        // Only known verdicts can reach a terminal. Never echo scanner messages or the HTTP reason phrase.
+        var error = response.StatusCode switch
+        {
+            HttpStatusCode.UnprocessableEntity when verdict is "malicious" or "suspicious" =>
+                $"SkillGuard blocked the upload as {verdict} (HTTP 422). Review the content.",
+            HttpStatusCode.UnprocessableEntity => "Server rejected the upload (HTTP 422). Review the content.",
+            HttpStatusCode.RequestEntityTooLarge => "Upload exceeds the server size limit (HTTP 413).",
+            HttpStatusCode.ServiceUnavailable => "Upload service unavailable (HTTP 503). Retry later.",
+            _ => null
+        };
+        if (error is not null)
+            throw new HttpRequestException(error, null, response.StatusCode);
+
+        response.EnsureSuccessStatusCode();
+        return response.StatusCode == HttpStatusCode.Created && verdict is "benign" or "suspicious" ? verdict : null;
     }
 
     private async Task<HttpResponseMessage> PostSkillAsync(
