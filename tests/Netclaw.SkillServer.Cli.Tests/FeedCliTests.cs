@@ -17,13 +17,15 @@ namespace Netclaw.SkillServer.Cli.Tests;
 
 public sealed partial class ProgramDispatchTests
 {
-    [Fact]
-    public async Task Install_Uses_exact_index_and_preserves_companions_in_both_agents()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Install_Uses_exact_index_and_preserves_companions_in_both_agents(bool linkedWorktree)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var feed = await FeedFixture.StartAsync(ct);
         feed.SetSkills(FeedFixture.Archive("demo", "first"));
-        var project = CreateProject(out var nested);
+        var project = CreateProject(out var nested, linkedWorktree);
 
         var result = await RunCliAsync(["install", feed.IndexUrl], ct, project: nested,
             url: "https://unused.test", key: "unrelated-publisher-key");
@@ -253,12 +255,44 @@ public sealed partial class ProgramDispatchTests
         Assert.Contains("First.", ReadSkillFile(project, ".agents", "demo", "SKILL.md"));
     }
 
-    private string CreateProject(out string nested)
+    [Fact]
+    public async Task Install_and_update_ignore_an_empty_git_marker_above_the_project()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.SetSkills(FeedFixture.Markdown("demo", "Original."));
+        var parent = Path.Combine(_tempDir, "parent");
+        Directory.CreateDirectory(Path.Combine(parent, ".git"));
+        var project = Path.Combine(parent, "project");
+        Directory.CreateDirectory(project);
+
+        Assert.Equal(0, (await RunCliAsync(["install", feed.IndexUrl, "--agent", "codex"], ct,
+            project: project)).ExitCode);
+        Assert.False(Directory.Exists(Path.Combine(parent, ".skillserver")));
+        feed.SetSkills(FeedFixture.Markdown("demo", "Changed."));
+        Assert.Equal(0, (await RunCliAsync(["update"], ct, project: project)).ExitCode);
+        Assert.Contains("Changed.", ReadSkillFile(project, ".agents", "demo", "SKILL.md"));
+    }
+
+    private string CreateProject(out string nested, bool linkedWorktree = false)
     {
         var project = Path.Combine(_tempDir, "project");
-        Directory.CreateDirectory(Path.Combine(project, ".git"));
         nested = Path.Combine(project, "nested");
         Directory.CreateDirectory(nested);
+        var marker = Path.Combine(project, ".git");
+        if (linkedWorktree)
+        {
+            var gitDirectory = Path.Combine(_tempDir, "worktree-metadata");
+            Directory.CreateDirectory(gitDirectory);
+            File.WriteAllText(Path.Combine(gitDirectory, "HEAD"), "ref: refs/heads/main\n");
+            File.WriteAllText(Path.Combine(gitDirectory, "commondir"), "..\n");
+            File.WriteAllText(marker, "gitdir: ../worktree-metadata\n");
+        }
+        else
+        {
+            Directory.CreateDirectory(Path.Combine(marker, "objects"));
+            File.WriteAllText(Path.Combine(marker, "HEAD"), "ref: refs/heads/main\n");
+        }
         return project;
     }
 

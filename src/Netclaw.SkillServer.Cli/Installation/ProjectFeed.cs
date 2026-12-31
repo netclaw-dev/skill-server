@@ -26,11 +26,10 @@ internal sealed class ProjectFeed
 
     public ProjectFeed(string currentDirectory)
     {
-        // A Git worktree uses a .git file rather than a directory.
         var root = new DirectoryInfo(currentDirectory);
         for (var directory = root; directory is not null; directory = directory.Parent)
         {
-            if (Attributes(Path.Combine(directory.FullName, ".git")) is null)
+            if (!HasGitMetadata(directory.FullName))
                 continue;
             root = directory;
             break;
@@ -41,6 +40,40 @@ internal sealed class ProjectFeed
         _receipt = Path.Combine(_state, "feed.json");
         CheckDirectory(_root);
     }
+
+    private static bool HasGitMetadata(string directory)
+    {
+        var marker = Path.Combine(directory, ".git");
+        if (Attributes(marker) is not { } attributes || attributes.HasFlag(FileAttributes.ReparsePoint) ||
+            attributes.HasFlag(FileAttributes.Device))
+            return false;
+
+        if (attributes.HasFlag(FileAttributes.Directory))
+            return IsGitDirectory(marker);
+
+        // Linked worktrees use a small gitdir pointer. Empty markers and other
+        // files do not give an ancestor authority over the project path.
+        if (new FileInfo(marker).Length is <= 0 or > 4096)
+            return false;
+        const string prefix = "gitdir: ";
+        var contents = File.ReadAllText(marker).TrimEnd();
+        if (!contents.StartsWith(prefix, StringComparison.Ordinal) ||
+            contents.AsSpan(prefix.Length).ContainsAny('\r', '\n', '\0'))
+            return false;
+
+        try
+        {
+            return IsGitDirectory(Path.GetFullPath(contents[prefix.Length..], directory));
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsGitDirectory(string path) =>
+        File.Exists(Path.Combine(path, "HEAD")) &&
+        (Directory.Exists(Path.Combine(path, "objects")) || File.Exists(Path.Combine(path, "commondir")));
 
     public static bool IsSupportedAgent(string value) => value is "codex" or "claude-code";
 
