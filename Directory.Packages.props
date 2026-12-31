@@ -29,6 +29,12 @@
     <PackageVersion Include="SharpZipLib" Version="1.4.2" />
   </ItemGroup>
 
+  <ItemGroup Label="SkillGuard" Condition="'$(MSBuildProjectName)' == 'SkillGuard.NET'">
+    <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.30.0" />
+    <PackageVersion Include="System.IO.Hashing" Version="10.0.15" />
+    <PackageVersion Include="System.Numerics.Tensors" Version="10.0.10" />
+  </ItemGroup>
+
   <!-- Aspire -->
   <ItemGroup Label="Aspire">
     <PackageVersion Include="Aspire.Hosting.Testing" Version="$(AspireVersion)" />
