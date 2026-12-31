@@ -154,15 +154,15 @@ jobs:
 
   container-images:
     name: Container-${{ matrix.arch }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x64
-            rid: linux-x64
+            runner: ubuntu-24.04
           - arch: arm64
-            rid: linux-arm64
+            runner: ubuntu-24.04-arm
 
     steps:
     - name: "Checkout"
@@ -176,6 +176,9 @@ jobs:
       with:
         global-json-file: "./global.json"
 
+    - name: Build and run native image
+      run: bash scripts/build-native-container.sh "${{ matrix.arch }}"
+
     - name: "Login to GitHub Container Registry"
       uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121
       with:
@@ -183,15 +186,13 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: "Build and Push Container"
+    - name: Push the tested image
+      env:
+        ARCH: ${{ matrix.arch }}
       run: |
-        dotnet publish src/SkillServer/SkillServer.csproj \
-          -c Release \
-          -t:PublishContainer \
-          -p:ContainerRegistry=${{ env.CONTAINER_REGISTRY }} \
-          -p:ContainerRepository=${{ env.CONTAINER_IMAGE }} \
-          -p:ContainerRuntimeIdentifier=${{ matrix.rid }} \
-          -p:ContainerImageTags='"${{ github.ref_name }}-${{ matrix.arch }}"'
+        target="$CONTAINER_REGISTRY/$CONTAINER_IMAGE:$GITHUB_REF_NAME-$ARCH"
+        docker tag "local/skillserver:native-$ARCH" "$target"
+        docker push "$target"
 
   # ─── Stage 2: Publish everything once all builds succeed ─────────────
 
