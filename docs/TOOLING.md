@@ -68,7 +68,7 @@ Triggers: Push to dev/main, PRs
 
 ### Release (`release.yml`)
 
-Each tag builds the three NuGet packages, standalone CLI binaries and Linux x64 and ARM64 container images. After the builds pass, the workflow publishes the packages and symbols, assembles the image manifest and creates a GitHub release. Prerelease tags leave `latest` unchanged.
+Each tag builds the NuGet packages (`SkillGuard`, `Netclaw.AgentPlugins`, `Netclaw.SkillClient` and `Netclaw.SkillServer.Cli`), standalone CLI binaries and Linux x64 and ARM64 container images. After the builds pass, the workflow publishes the packages and symbols, assembles the image manifest and creates a GitHub release. Prerelease tags leave `latest` unchanged.
 
 GitHub releases are immutable. Ubuntu cross-publishes the self-contained
 `osx-arm64` CLI so the Mac archive and its checksum ship at the usual installer

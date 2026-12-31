@@ -1,3 +1,9 @@
+#### 0.5.1 December 31st 2026 ####
+
+**Use SkillGuard.NET in your own application**
+- Run `dotnet add package SkillGuard` in a .NET 10 or later project to screen skills and their companion files locally. The package includes the SkillGuard Fast model, tokenizer, manifest and license notices. No Python installation, model download or running server is required.
+- See the [SkillGuard.NET guide](https://github.com/netclaw-dev/skill-server/blob/0.5.1/src/SkillGuard.NET/README.md) for a C# example, benchmark results and limitations. Skill Server's scanning policy is unchanged and remains off by default.
+
 #### 0.5.0 December 31st 2026 ####
 
 **Publish and recover whole plugins**

@@ -1,0 +1,11 @@
+<Project>
+  <!-- The scanner opens these files relative to the host executable, even through a library reference. -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)skillguard/*"
+          Link="skillguard/%(Filename)%(Extension)" Visible="false" ExcludeFromSingleFile="true"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(MSBuildThisFileDirectory)onnx/*"
+          Link="skillguard/ONNX-Runtime-%(Filename).txt" Visible="false" ExcludeFromSingleFile="true"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

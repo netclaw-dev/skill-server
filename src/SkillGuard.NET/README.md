@@ -5,8 +5,17 @@ It runs [SkillGuard Fast](https://huggingface.co/watchdogsrox/SkillGuard/tree/f9
 on the CPU with ONNX Runtime. C# handles preprocessing and inference locally. The scanner doesn't
 execute the skill, follow its links or send its contents to a remote service.
 
-The library targets .NET 10 and ships inside Skill Server. To use it from a checkout, add a project
-reference to `src/SkillGuard.NET/SkillGuard.NET.csproj`. Standalone NuGet publication is disabled.
+## Install
+
+Add [SkillGuard](https://www.nuget.org/packages/SkillGuard) to a .NET 10 or later project.
+
+```sh
+dotnet add package SkillGuard
+```
+
+The package includes the model and requires no running Skill Server. Petabridge maintains this
+C# implementation of [416rehman's SkillGuard](https://github.com/416rehman/SkillGuard) using the
+Fast checkpoint from [watchdogsrox](https://huggingface.co/watchdogsrox/SkillGuard).
 
 ## Scan a skill
 
@@ -61,7 +70,7 @@ approximates Python syntax with lexical analysis. Both implementations can make 
 
 ## Deployment and limits
 
-- The project copies the [Fast INT8 model, tokenizer and manifest](https://huggingface.co/watchdogsrox/SkillGuard/blob/f9c4c629c0c89ad0f381a23d979db15055709355/fast/manifest.json)
+- Building or publishing the application copies the [Fast INT8 model, tokenizer and manifest](https://huggingface.co/watchdogsrox/SkillGuard/blob/f9c4c629c0c89ad0f381a23d979db15055709355/fast/manifest.json)
   into `skillguard/` under `AppContext.BaseDirectory`. Keep these files and the native ONNX Runtime
   library with the application. No Python installation, API key or first-run model download is required.
 - On Linux and macOS, set `ORT_DISABLE_TELEMETRY=1` before starting the process to disable ONNX Runtime

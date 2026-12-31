@@ -45,7 +45,7 @@ SkillServer is a self-hosted skill registry for AI agents, enabling organization
 |---------|---------|----------|
 | `src/SkillServer` | ASP.NET Core server | No (container) |
 | `src/Netclaw.SkillClient` | .NET client library | Yes (NuGet) |
-| `src/SkillGuard.NET` | In-process SkillGuard Fast upload assessment | No |
+| `src/SkillGuard.NET` | In-process SkillGuard Fast upload assessment | Yes (NuGet `SkillGuard`) |
 | `src/Netclaw.AgentPlugins` | Local plugin inspection | Yes (NuGet) |
 | `src/Netclaw.SkillServer.Cli` | Publishing and management | Yes (tool) |
 | `src/SkillServer.AppHost` | Aspire local dev host | No |
