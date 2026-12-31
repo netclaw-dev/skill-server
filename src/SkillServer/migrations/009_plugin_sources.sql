@@ -1,3 +1,9 @@
+-- Retain the original check's review and automatic intent with the private write.
+-- An interrupted attempt may only retry the same commit under the same policy.
+ALTER TABLE plugin_checks ADD COLUMN source_review TEXT;
+ALTER TABLE plugin_checks ADD COLUMN auto_epoch INTEGER;
+ALTER TABLE plugin_checks ADD COLUMN auto_generation INTEGER;
+
 CREATE TABLE IF NOT EXISTS plugin_sources (
     plugin_id TEXT PRIMARY KEY,
     source_id TEXT NOT NULL UNIQUE,

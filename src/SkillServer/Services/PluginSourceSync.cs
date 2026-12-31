@@ -95,6 +95,11 @@ internal sealed class PluginSourceSync(PluginSourceRepository sources, PluginRev
         }
 
         var package = await github.PackageAsync(source, origin, timeout.Token);
+        origin = origin with
+        {
+            SourceReview = package.Review,
+            Intent = source.AutoPublish && !source.Paused ? new PluginOrigin.Promotion(source.Epoch, source.Generation) : null
+        };
         StageResult stage;
         // Serialize the final epoch check and staging with policy edits. Downloads never hold this lock.
         await _staging.WaitAsync(ct);
@@ -102,7 +107,7 @@ internal sealed class PluginSourceSync(PluginSourceRepository sources, PluginRev
         {
             if ((await sources.GetAsync(source.PluginId, ct)).Epoch != source.Epoch)
                 throw PluginSourceRepository.Stale();
-            stage = await revisions.StageAsync(binding, package, origin, ct);
+            stage = await revisions.StageAsync(binding, package.Archive, origin, ct);
         }
         finally
         {
@@ -117,9 +122,8 @@ internal sealed class PluginSourceSync(PluginSourceRepository sources, PluginRev
             StageResult.Rejected rejected => (rejected.Digest, "rejected"),
             StageResult.Pending pending => (pending.Digest, "pending")
         };
-        // Policy edits must not promote an earlier manual candidate or retry a blocked one.
-        if (stage is StageResult.Pending { Created: true, RequiresReview: false } &&
-            source.AutoPublish && !source.Paused)
+        // A retry needs the original clean, automatic check and its exact policy and generation.
+        if (stage is StageResult.Pending { RequiresReview: false } && origin.Intent is not null && package.Review is null)
         {
             await using var db = new SqliteConnection(database.ConnectionString);
             if (await PluginSourceRepository.EligibleAsync(db, null, source, origin, digest, ct) &&

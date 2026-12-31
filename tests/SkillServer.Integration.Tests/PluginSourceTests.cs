@@ -71,6 +71,7 @@ public sealed class PluginSourceTests : IDisposable
     private sealed class Upstream : HttpMessageHandler
     {
         public string Sha = new('a', 40);
+        public string? RefJson;
         public string Notes = "notes";
         public string Manifest = """{"name":"example"}""";
         public int Downloads;
@@ -96,7 +97,9 @@ public sealed class PluginSourceTests : IDisposable
                 Assert.Equal("/repos/owner/repo/git/ref/" + reference, uri.AbsolutePath);
                 return new(HttpStatusCode.OK)
                 {
-                    Content = JsonContent.Create(new { @ref = "refs/" + reference, @object = new { type = "commit", sha = Sha } })
+                    Content = RefJson is null
+                        ? JsonContent.Create(new { @ref = "refs/" + reference, @object = new { type = "commit", sha = Sha } })
+                        : new StringContent(RefJson, Encoding.UTF8, "application/json")
                 };
             }
             Assert.Equal("codeload.github.com", uri.Host);
@@ -166,6 +169,55 @@ public sealed class PluginSourceTests : IDisposable
         await Post(client, "sync");
         Assert.NotNull((await Read(client)).PendingDigest);
         Assert.Empty(server.Published);
+    }
+
+    [Fact]
+    public async Task A_reference_excluded_by_packaging_stops_automatic_removal()
+    {
+        await using var server = new Server(this);
+        using var client = Start(server);
+        await Put(client, Main with { AutoPublish = true });
+        await Post(client, "sync");
+        var initial = await Read(client);
+        Assert.NotNull(initial.ActiveRevision);
+        _upstream.Sha = new('b', 40);
+        _upstream.Notes = "";
+        await Post(client, "sync");
+        var staged = await Read(client);
+        Assert.Equal(initial.ActiveRevision, staged.ActiveRevision);
+        Assert.NotNull(staged.PendingDigest);
+        var preview = await server.Services.GetRequiredService<PluginPublication>().PreviewAsync(
+            "demo", new PreviewRequest(staged.PendingDigest), Token);
+        Assert.Contains(preview.Warnings, w => w.Contains("references/file.md", StringComparison.Ordinal));
+        Assert.Equal("removed", Assert.Single(preview.References).Change);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Interrupted_approval_recovers_only_with_the_original_policy(bool reconfigure)
+    {
+        var policy = Main with { AutoPublish = true };
+        await using (var server = new Server(this))
+        {
+            using var client = Start(server);
+            await Put(client, policy);
+            server.BeforeActivation = () => throw new OperationCanceledException("Interrupted after staging");
+            await Post(client, "sync", 504);
+            Assert.Null((await Read(client)).ActiveRevision);
+        }
+        await using var restarted = new Server(this);
+        using var reader = Start(restarted);
+        if (reconfigure)
+        {
+            await Put(reader, Main);
+            await Put(reader, policy);
+        }
+        await Post(reader, "sync");
+        var result = await Read(reader);
+        Assert.Equal(reconfigure ? 0 : 1, result.Generation);
+        Assert.Equal(reconfigure ? null : result.LastDigest, result.ActiveRevision);
+        Assert.Equal(1L, await Sql("SELECT COUNT(*) FROM plugin_revisions"));
     }
 
     [Fact]
@@ -274,6 +326,52 @@ public sealed class PluginSourceTests : IDisposable
         await Post(reader, "sync");
         Assert.Equal(1L, await Sql("SELECT COUNT(*) FROM plugin_revisions"));
         Assert.Null((await Read(reader)).LastError);
+    }
+
+    [Theory]
+    [InlineData(1, 5)]
+    [InlineData(10, 10)]
+    [InlineData(null, null)]
+    public async Task StaleDownloadPreservesBackoffAndReplacementSchedule(int? interval, int? nextMinutes)
+    {
+        await using var server = new Server(this);
+        using var client = Start(server);
+        await Put(client, Main with { IntervalMinutes = 1 });
+        _upstream.DuringDownload = () => Put(client, Main with { IntervalMinutes = interval });
+        _upstream.Status = HttpStatusCode.TooManyRequests;
+        await Post(client, "sync", 409);
+
+        var status = await Read(client);
+        Assert.Equal(_clock.Now.AddMinutes(5), status.RetryAfter);
+        Assert.Equal(nextMinutes is int minutes ? _clock.Now.AddMinutes(minutes) : null, status.NextCheck);
+        Assert.Null(status.LastResult);
+        _clock.Now = _clock.Now.AddMinutes(2);
+        await server.Tick();
+        await Post(client, "sync", 429);
+        Assert.Equal(1, _upstream.Downloads);
+    }
+
+    [Fact]
+    public async Task MalformedRefRecordsFailureAndAdvancesScheduleWithoutLosingLastSuccess()
+    {
+        await using var server = new Server(this);
+        using var client = Start(server);
+        await Put(client, Main with { IntervalMinutes = 1 });
+        await Post(client, "sync");
+        var good = await Read(client);
+
+        _upstream.RefJson = """{"ref":"refs/heads/main","object":{"type":"commit","sha":"\uD800"}}""";
+        _clock.Now = _clock.Now.AddMinutes(1);
+        await server.Tick();
+        var failed = await Read(client);
+        Assert.Equal("failed", failed.LastResult);
+        Assert.NotNull(failed.LastError);
+        Assert.Equal(good.LastSuccessfulCommit, failed.LastSuccessfulCommit);
+        Assert.Equal(good.PendingDigest, failed.PendingDigest);
+        Assert.Equal(_clock.Now.AddMinutes(1), failed.NextCheck);
+        var requests = _upstream.Requests;
+        await server.Tick();
+        Assert.Equal(requests, _upstream.Requests);
     }
 
     [Fact]

@@ -14,6 +14,8 @@ using Netclaw.AgentPlugins;
 
 namespace SkillServer.Services;
 
+internal sealed record SnapshotPackage(byte[] Archive, string? Review);
+
 internal sealed class GitHubSnapshot(HttpClient client, TimeProvider clock) : IDisposable
 {
     internal static GitHubSnapshot Create(TimeProvider clock) => new(new HttpClient(new SocketsHttpHandler
@@ -35,25 +37,33 @@ internal sealed class GitHubSnapshot(HttpClient client, TimeProvider clock) : ID
         var url = $"{git}/ref/{reference}";
         for (var depth = 0; depth < 5; depth++)
         {
-            using var response = JsonDocument.Parse(await DownloadAsync(url, 256 * 1024, ct),
-                new JsonDocumentOptions { AllowDuplicateProperties = false });
-            var root = response.RootElement;
-            if (root.ValueKind != JsonValueKind.Object ||
-                depth == 0 && (!root.TryGetProperty("ref", out var name) || name.ToString() != $"refs/{reference}") ||
-                !root.TryGetProperty("object", out var target) || target.ValueKind != JsonValueKind.Object ||
-                !target.TryGetProperty("type", out var type) || !target.TryGetProperty("sha", out var sha) ||
-                sha.ValueKind != JsonValueKind.String || !PluginSourceRequest.IsCommit(sha.GetString()))
-                break;
-            if (type.ToString() == "commit")
-                return new(source.SourceId, sha.ToString());
-            if (source.Tag is null || type.ToString() != "tag")
-                break;
-            url = $"{git}/tags/{sha}";
+            var data = await DownloadAsync(url, 256 * 1024, ct);
+            try
+            {
+                using var response = JsonDocument.Parse(data, new JsonDocumentOptions { AllowDuplicateProperties = false });
+                var root = response.RootElement;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    depth == 0 && (!root.TryGetProperty("ref", out var name) || name.ToString() != $"refs/{reference}") ||
+                    !root.TryGetProperty("object", out var target) || target.ValueKind != JsonValueKind.Object ||
+                    !target.TryGetProperty("type", out var type) || !target.TryGetProperty("sha", out var sha) ||
+                    sha.ValueKind != JsonValueKind.String || sha.GetString() is not { } id || !PluginSourceRequest.IsCommit(id))
+                    break;
+                if (type.ToString() == "commit")
+                    return new(source.SourceId, id);
+                if (source.Tag is null || type.ToString() != "tag")
+                    break;
+                url = $"{git}/tags/{id}";
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                // JsonDocument can defer invalid Unicode escapes until a string is read.
+                throw new SourceException(502, "GitHub returned an invalid ref response.");
+            }
         }
         throw new SourceException(502, "GitHub did not resolve the configured ref to a commit.");
     }
 
-    internal async Task<byte[]> PackageAsync(PluginSource source, PluginOrigin.ServerSync origin, CancellationToken ct)
+    internal async Task<SnapshotPackage> PackageAsync(PluginSource source, PluginOrigin.ServerSync origin, CancellationToken ct)
     {
         var url = $"https://codeload.github.com/{source.Repository}/zip/{origin.ResolvedCommit}";
         var data = await DownloadAsync(url, PluginReader.MaxArchiveBytes, ct);
@@ -83,7 +93,7 @@ internal sealed class GitHubSnapshot(HttpClient client, TimeProvider clock) : ID
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
-    internal static byte[] Package(byte[] data, string wrapper, string root, CancellationToken ct)
+    internal static SnapshotPackage Package(byte[] data, string wrapper, string root, CancellationToken ct)
     {
         // Reject ZIP64 and excessive directory counts before ZipArchive materializes the entries.
         var end = data.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
@@ -138,6 +148,13 @@ internal sealed class GitHubSnapshot(HttpClient client, TimeProvider clock) : ID
         }
         if (files.Count == 0)
             throw new SourceException(422, "Plugin directory missing or empty. Check path and case.");
-        return PluginPackage.Create(files);
+        var inspection = PluginReader.InspectFiles(files);
+        var archive = PluginPackage.Create(files, inspection);
+        // Exclusions leave no trace in the resulting ZIP. Keep this signal at the source boundary.
+        var excluded = inspection.Files.Where(f => f.Kind == PluginFileKind.Excluded).ToArray();
+        var warning = excluded.Length == 0 ? null :
+            $"Excluded {excluded.Length} source file(s) during packaging. Check the source before approval. " +
+            string.Join(", ", excluded.Take(10).Select(f => f.Path));
+        return new SnapshotPackage(archive, warning);
     }
 }

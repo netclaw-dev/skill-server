@@ -153,8 +153,20 @@ internal sealed class PluginSourceRepository(DatabaseInitializer database, TimeP
                 id = source.SourceId, epoch = source.Epoch, now = now.ToString("O"), result,
                 error = error?.Message, sha = origin?.ResolvedCommit, digest = digest?.Value, next = next?.ToString("O"),
                 retry = error?.RetryAfter?.ToString("O"), ct
-            }) == 0)
-            throw Stale();
+            }) != 0)
+            return;
+
+        // GitHub throttles the source even when this check no longer owns the policy.
+        if (error?.RetryAfter is { } retryAfter)
+        {
+            await db.ExecuteAsync(
+                """
+                UPDATE plugin_sources SET retry_after = @retry,
+                    next_check = CASE WHEN next_check < @retry THEN @retry ELSE next_check END
+                WHERE source_id = @id AND (retry_after IS NULL OR retry_after < @retry)
+                """, new { id = source.SourceId, retry = retryAfter.ToString("O"), ct });
+        }
+        throw Stale();
     }
 
     internal static SourceException Stale() => new(409, "Source policy changed. Refresh source status before retrying.");
@@ -171,6 +183,7 @@ internal sealed class PluginSourceRepository(DatabaseInitializer database, TimeP
                 WHERE s.plugin_id = @pluginId AND s.source_id = @id AND s.epoch = @epoch
                     AND s.enabled = 1 AND s.auto_publish = 1 AND COALESCE(a.paused, 0) = 0
                     AND COALESCE(a.generation, 0) = @generation AND c.resolved_commit = @sha
+                    AND c.auto_epoch = s.epoch AND c.auto_generation = @generation
                     AND c.digest = @digest AND r.status = 'pending' AND r.manifest_name = s.manifest_name
             )
             """, new
