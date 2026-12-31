@@ -32,6 +32,7 @@ builder.Services.AddSingleton<DatabaseInitializer>();
 builder.Services.AddSingleton<BlobStorage>();
 builder.Services.AddSingleton<SkillRepository>();
 builder.Services.AddSingleton<PluginRevisionRepository>();
+builder.Services.AddPluginSources();
 builder.Services.AddSingleton<PluginProjection>();
 builder.Services.AddSingleton<PluginPublication>();
 builder.Services.AddSingleton<IPluginAutoPublisher>(sp => sp.GetRequiredService<PluginPublication>());
@@ -81,6 +82,7 @@ if (app.Environment.IsDevelopment())
 app.MapSkillServerEndpoints();
 app.MapPluginFeed();
 await app.MapPluginStagingAsync();
+await app.MapPluginSourcesAsync();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();

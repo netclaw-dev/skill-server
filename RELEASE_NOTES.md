@@ -1,3 +1,13 @@
+#### 0.5.0-beta.2 December 31st 2026 ####
+
+**Plugin publication and recovery**
+- Inspect, package and submit a local plugin. Review its exact digest, aliases, permissions, references and scan results before publication. Restore a prior release without network access (#182, #183, #169).
+- Discover approved plugin members in the native and RFC feeds. Use explicit aliases to resolve name conflicts. Each member has an immutable download URL and digest. Existing clients can still download individual skills (#170).
+- Configure public GitHub sources and check them from the CLI or on a schedule. Publication defaults to manual review. Automatic publication requires explicit opt-in and pauses after rollback (#171, #172).
+
+**Local scanning**
+- Enable the bundled SkillGuard model for skill and sub-agent uploads and plugin publication. Off remains the default. Normal blocks malicious content and warns on suspicious results. Strict blocks both. Enabled modes refuse an unavailable scan (#190).
+
 #### 0.5.0-beta.1 December 30th 2026 ####
 
 **Plugin inspection**

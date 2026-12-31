@@ -114,6 +114,20 @@ Configuration is via environment variables or `appsettings.json`:
 | `SKILLSERVER__APIKEY` | *(none)* | Initial API key, seeded on first run if no keys exist in DB |
 | `SKILLSERVER__SKILLGUARD__MODE` | `Off` | Set to `Normal` or `Strict` to screen new uploads |
 
+### Review and publish plugins
+
+Start with [the CLI walkthrough](docs/plugin-cli.md). Configure authentication, bind a registry ID
+to its expected manifest name and submit a local checkout. For a public repository you can also
+[configure a GitHub source](docs/plugin-sources.md). Both paths stage private revisions for review.
+Checks and automatic publication are independent opt-ins. There is no outbound GitHub traffic without
+a configured source.
+
+Review the effective names, changed references, permissions and scan results. Publish the saved
+preview to expose approved skills in [both feeds](docs/specs/plugin-feeds.md). An explicit alias
+changes the distributed skill name while preserving the original ZIP. A local rollback restores the
+previous release and pauses automatic publication. See the [HTTP contract](docs/specs/plugin-publication.md).
+Previously published URLs remain readable. Protect the registry itself before distributing internal material.
+
 ### SkillGuard upload scanning
 
 The server includes the [SkillGuard Fast model](src/SkillGuard.NET/README.md). When enabled, the server

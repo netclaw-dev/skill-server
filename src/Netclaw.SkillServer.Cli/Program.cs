@@ -125,7 +125,7 @@ static void PrintHelp()
     Console.WriteLine("Usage: skillserver <command> [options]");
     Console.WriteLine();
     Console.WriteLine("Commands:");
-    Console.WriteLine("  plugin                    Inspect, package or submit a plugin for review");
+    Console.WriteLine("  plugin                    Inspect, package, submit, review, publish and manage plugin sources");
     Console.WriteLine("  publish <path>            Publish a skill directory to the server");
     Console.WriteLine("  publish-subagent <path>   Publish a sub-agent markdown file to the server");
     Console.WriteLine("  publish-subagents <path>  Batch-publish sub-agent markdown files");
@@ -142,8 +142,8 @@ static void PrintHelp()
     Console.WriteLine("  api-key                   Manage server API keys");
     Console.WriteLine();
     Console.WriteLine("Global options:");
-    Console.WriteLine("  --server-url <url>        SkillServer URL (overrides config/env)");
-    Console.WriteLine("  --api-key <key>           API key (overrides config/env)");
+    Console.WriteLine("  --server-url <url>        SkillServer URL (except plugin commands)");
+    Console.WriteLine("  --api-key <key>           API key (except plugin commands)");
     Console.WriteLine("  --output <text|json>      Output format (default: text)");
     Console.WriteLine("  --verbose, -v             Enable verbose output");
     Console.WriteLine("  --help, -h                Show help");
