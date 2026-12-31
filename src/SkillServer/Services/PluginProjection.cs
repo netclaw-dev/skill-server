@@ -19,12 +19,13 @@ internal sealed record ProjectedMember(string OriginalName, string Name, string 
 internal sealed class PluginProjection(UploadScanner scanner)
 {
     internal async Task<IReadOnlyList<ProjectedMember>> BuildAsync(
-        byte[] archive, IReadOnlyDictionary<string, string> aliases, CancellationToken ct)
+        byte[] archive, IReadOnlyDictionary<string, string> aliases, CancellationToken ct,
+        PluginInspection? inspection = null)
     {
         ct.ThrowIfCancellationRequested();
         if (archive is null || aliases is null)
             throw new InvalidDataException("Expected a staged ZIP and a skill alias mapping.");
-        var inspection = PluginReader.InspectZip(archive);
+        inspection ??= PluginReader.InspectZip(archive);
         if (PluginPackage.GetErrors(inspection, archive: true).FirstOrDefault() is { } error)
             throw new InvalidDataException(error);
 

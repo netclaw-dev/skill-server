@@ -37,6 +37,8 @@ The configured SkillGuard policy applies to each resulting skill and its referen
 Off skips inference. Normal requires manual review of suspicious results. Strict
 blocks them. Both enabled modes block malicious results and scanner failures.
 A rollback checks the restored bytes against current policy and current name owners.
+If a restored member scores suspicious under Normal, review and explicitly publish the
+earlier revision with its saved aliases. A generation alone cannot approve that warning.
 
 Only approved member archives enter [the public feeds](plugin-feeds.md).
 An old link continues to serve its approved bytes after an update or withdrawal.

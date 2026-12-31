@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using SkillGuard;
 using SkillServer.Services;
+using SkillServer.Data;
 using Xunit;
 
 namespace SkillServer.Integration.Tests;
@@ -99,16 +100,45 @@ public sealed partial class PluginStagingTests
         var conflict = await Review(client, first.Revision, root: loser);
         Assert.False(conflict.CanPublish);
         Assert.Equal(2, conflict.Blocks.Length);
+        const string rejected = Shared + "\nUnpublished standalone edit";
         using var form = new MultipartFormDataContent
         {
             { new StringContent("shared"), "name" },
             { new StringContent("1.0.0"), "version" },
-            { new StringContent(Shared, Encoding.UTF8, "text/markdown"), "file", "SKILL.md" }
+            { new StringContent(rejected, Encoding.UTF8, "text/markdown"), "file", "SKILL.md" }
         };
         using var attempt = await client.PostAsync("/api/v1/skills", form, Token);
         Assert.Equal(HttpStatusCode.Conflict, attempt.StatusCode);
+        // Also model a race where a blob reached storage before the database refused the write.
+        var store = server.Services.GetRequiredService<BlobStorage>();
+        var bytes = Encoding.UTF8.GetBytes(rejected);
+        await store.StoreAsync(bytes, Token);
+        using var blob = await client.GetAsync("/api/v1/blobs/sha256/" + Hex(bytes), Token);
+        Assert.Equal(HttpStatusCode.NotFound, blob.StatusCode);
         var aliases = new Dictionary<string, string> { ["shared"] = "second-shared", ["draft"] = "second-draft" };
         Assert.Equal(HttpStatusCode.OK, await Publish(client, await Review(client, first.Revision, aliases, loser), aliases));
+    }
+
+    [Fact]
+    public async Task A_new_original_name_cannot_acquire_a_retired_members_alias()
+    {
+        await using var server = new Server(_path);
+        using var client = Operator(server);
+        var aliases = new Dictionary<string, string> { ["shared"] = "local-inspect" };
+        var original = await Preview(client, Package(), aliases);
+        Assert.Equal(HttpStatusCode.OK, await Publish(client, original, aliases));
+        var renamed = Package("""{"name":"example"}""", extra: ("skills/local-inspect/SKILL.md",
+            "---\nname: local-inspect\ndescription: New owner\n---\n# New"), skills: false);
+        var review = await Preview(client, renamed);
+        Assert.Contains("shared", Assert.Single(review.Blocks));
+        Assert.Equal(HttpStatusCode.Conflict, await Publish(client, review));
+        var repository = server.Services.GetRequiredService<PluginRevisionRepository>();
+        await repository.StageAsync(new PluginBinding("demo.tools", "example"), renamed,
+            new PluginOrigin.ServerSync("demo", new string('a', 40)), Token);
+        var publication = server.Services.GetRequiredService<PluginPublication>();
+        Assert.False(await publication.TryPublishAsync("demo.tools", review.Revision, 1,
+            (_, _, _) => Task.FromResult(true), Token));
+        Assert.Equal(original.Revision, (await publication.ListAsync("demo.tools", Token)).ActiveRevision);
     }
 
     [Fact]
@@ -164,6 +194,13 @@ public sealed partial class PluginStagingTests
                 Assert.Equal(HttpStatusCode.OK, await Publish(client, fresh));
             }
         }
+        scanner.Current = SkillVerdict.Benign;
+        var next = await Preview(client, Package("""{"name":"example","version":"2"}""", "updated"));
+        Assert.Equal(HttpStatusCode.OK, await Publish(client, next));
+        scanner.Current = SkillVerdict.Suspicious;
+        using var rollback = await client.PostAsJsonAsync(Root + "rollback", new { generation = 2 }, Token);
+        Assert.Equal(HttpStatusCode.Conflict, rollback.StatusCode);
+        Assert.Equal(next.Revision, (await client.GetFromJsonAsync<RevisionList>(Route, Token))!.ActiveRevision);
     }
 
     private sealed class MutableScanner : ISkillScanner

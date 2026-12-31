@@ -32,6 +32,29 @@ public sealed class SkillRepository
         _connectionString = initializer.ConnectionString;
     }
 
+    internal async Task<bool> HasPublishedBlobAsync(Sha256Digest digest, CancellationToken ct)
+    {
+        await using var connection = new SqliteConnection(_connectionString);
+        return await connection.ExecuteScalarAsync<bool>(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM skill_versions WHERE sha256 = @value OR artifact_sha256 = @value
+                UNION ALL SELECT 1 FROM skill_files WHERE sha256 = @value
+                UNION ALL SELECT 1 FROM subagent_versions WHERE sha256 = @value
+            )
+            """, new { value = digest.Value, ct });
+    }
+
+    internal async Task<bool> IsPluginMemberAsync(SkillName name, CancellationToken ct)
+    {
+        await using var connection = new SqliteConnection(_connectionString);
+        return await connection.ExecuteScalarAsync<bool>(
+            """
+            SELECT EXISTS (SELECT 1 FROM plugin_active a JOIN plugin_members m ON a.release_id = m.release_id
+                           WHERE m.name = @value)
+            """, new { value = name.Value, ct });
+    }
+
     public async Task<Skill?> GetSkillByNameAsync(string name, CancellationToken ct = default)
     {
         await using var connection = new SqliteConnection(_connectionString);

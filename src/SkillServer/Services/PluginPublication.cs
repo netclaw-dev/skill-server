@@ -152,7 +152,7 @@ internal sealed class PluginPublication(DatabaseInitializer database, PluginProj
             .ToDictionary(m => m.OriginalName, m => m.Name, StringComparer.Ordinal);
         if (aliases.Any(a => !names.Contains(a.Key) || string.IsNullOrWhiteSpace(a.Value)))
             throw new InvalidDataException("Every alias must map an original skill in this revision to a valid feed name.");
-        var members = await projection.BuildAsync(candidate.Archive, aliases, ct);
+        var members = await projection.BuildAsync(candidate.Archive, aliases, ct, inspection);
         var warnings = inspection.Diagnostics.Select(d => $"{d.Category} {d.Path} — {d.Message}").ToList();
         var blocks = new List<string>();
         if (candidate.Status == "rejected") blocks.Add("This revision was declined.");
@@ -165,6 +165,8 @@ internal sealed class PluginPublication(DatabaseInitializer database, PluginProj
             var change = !remaining.Remove(member.Name, out var prior) ? "added" :
                 prior.Digest == member.Digest && prior.OriginalName == member.OriginalName ? "unchanged" : "changed";
             var reason = member.BlockReason;
+            if (prior is not null && prior.OriginalName != member.OriginalName)
+                reason = $"'{member.Name}' belongs to '{prior.OriginalName}'. Choose a different alias for '{member.OriginalName}'.";
             if (owners.TryGetValue(member.Name, out var owner))
                 reason = $"'{member.Name}' in {pluginId} conflicts with {owner}.";
             if (reason is not null) blocks.Add(reason);
@@ -204,6 +206,8 @@ internal sealed class PluginPublication(DatabaseInitializer database, PluginProj
     {
         var prepared = await PrepareAsync(pluginId, null, ct);
         if (prepared.Preview.Generation != generation) throw new PublicationConflict(Stale);
+        if (prepared.Members.Any(m => m.Verdict == "suspicious"))
+            throw new PublicationConflict("A restored member is suspicious. Preview and explicitly publish the earlier revision.");
         return await ActivateAsync(prepared, $"key/{actor.KeyId}", null, ct);
     }
 

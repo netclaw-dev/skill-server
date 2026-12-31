@@ -929,11 +929,14 @@ public static class Endpoints
 
     private static void MapBlobEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/v1/blobs/sha256/{digest}", (
-            string digest,
-            BlobStorage blobStorage) =>
+        app.MapGet("/api/v1/blobs/sha256/{digest}", async (
+            string digest, BlobStorage blobStorage, SkillRepository repository, CancellationToken ct) =>
         {
-            var stream = blobStorage.GetBlob(digest);
+            // Blob storage can contain writes whose metadata transaction never committed.
+            if (!Sha256Digest.TryCreate(digest, out var parsed) ||
+                !await repository.HasPublishedBlobAsync(parsed.Value, ct))
+                return Results.NotFound();
+            var stream = blobStorage.GetBlob(parsed.Value.Value);
             if (stream is null)
                 return Results.NotFound();
 

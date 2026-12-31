@@ -94,6 +94,9 @@ public sealed partial class SkillUploadService
             routesToSubagent = subagentName.Value.Value;
         }
 
+        if (await _repository.IsPluginMemberAsync(name, ct))
+            return new DuplicateVersion($"An active plugin owns the skill name '{name.Value}'.");
+
         var skill = await _repository.GetSkillByNameAsync(name.Value, ct);
         if (skill is not null && await _repository.GetVersionAsync(skill.Id, version.Value, ct) is not null)
             return new DuplicateVersion($"Version {version.Value} already exists for skill {name.Value}.");
