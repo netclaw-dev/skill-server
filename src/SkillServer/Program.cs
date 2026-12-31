@@ -30,6 +30,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddSingleton<DatabaseInitializer>();
 builder.Services.AddSingleton<BlobStorage>();
 builder.Services.AddSingleton<SkillRepository>();
+builder.Services.AddSingleton<PluginRevisionRepository>();
 builder.Services.AddSingleton<SubAgentRepository>();
 builder.Services.AddSingleton<ApiKeyRepository>();
 builder.Services.AddSingleton<IndexGenerator>();
@@ -74,6 +75,7 @@ if (app.Environment.IsDevelopment())
 
 // Map API endpoints (must be before fallback and static files)
 app.MapSkillServerEndpoints();
+await app.MapPluginStagingAsync();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();

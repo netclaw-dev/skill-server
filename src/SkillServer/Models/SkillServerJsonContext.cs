@@ -19,6 +19,7 @@ namespace SkillServer.Models;
 [JsonSerializable(typeof(SkillUploadResponse))]
 [JsonSerializable(typeof(IReadOnlyList<SkillResourceUploadMetadata>))]
 [JsonSerializable(typeof(SubAgentUploadResponse))]
+[JsonSerializable(typeof(PluginRevisionResponse))]
 [JsonSerializable(typeof(SkillSummary))]
 [JsonSerializable(typeof(SkillVersionSummary))]
 [JsonSerializable(typeof(SkillResourceSummary))]

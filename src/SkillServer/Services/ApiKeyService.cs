@@ -38,18 +38,18 @@ public sealed class ApiKeyService
         return (rawKey, storedKey);
     }
 
-    public async Task<bool> ValidateKeyAsync(string rawKey, CancellationToken ct = default)
+    public async Task<bool> ValidateKeyAsync(string rawKey, CancellationToken ct = default) =>
+        await AuthenticateAsync(rawKey, ct) is not null;
+
+    internal async Task<AuthenticatedOperator?> AuthenticateAsync(string rawKey, CancellationToken ct = default)
     {
         var keyHashHex = HashKey(rawKey);
         var storedKey = await _repository.GetKeyByHashAsync(keyHashHex, ct);
 
-        if (storedKey is null)
-            return false;
+        if (storedKey is null || storedKey.ExpiresAt < DateTimeOffset.UtcNow)
+            return null;
 
-        if (storedKey.ExpiresAt.HasValue && storedKey.ExpiresAt.Value < DateTimeOffset.UtcNow)
-            return false;
-
-        return true;
+        return new AuthenticatedOperator(storedKey.Id);
     }
 
     public async Task<bool> IsAuthenticationEnabledAsync(CancellationToken ct = default)
