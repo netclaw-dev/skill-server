@@ -18,7 +18,8 @@ For a local build, replace `skillserver` with `dotnet src/Netclaw.SkillServer.Cl
 - These commands need no URL or key. Use a new output path outside the source directory. Packaging refuses to overwrite a file.
 - Review the manifest name, optional version, skills, references, exclusions, warnings and errors. A skill needs no version. Any invalid skill or zero usable skills blocks packaging and submission. Review warnings stay visible.
 - Packaging copies the selected manifest, valid `SKILL.md` files and supported Markdown companions byte for byte. A companion may sit beside a skill or in a subdirectory such as `references/`. Excluded files stay local. An existing ZIP with excluded files fails inspection.
-- The CLI stores uncompressed files in ordinal path order with UTF-8 names, a fixed 1980 timestamp and mode 0644. The complete ZIP must fit in 16 MiB. It checks the packaged inventory and hashes against the inspected files. Keep secrets out of the manifest and Markdown. Review the entire ZIP before sending it.
+- Skills under `.git`, `.github`, `.env` or `.env.*` directories block packaging, including when a Codex manifest selects an extra skill root.
+- The CLI uses [Netclaw.AgentPlugins](../src/Netclaw.AgentPlugins/README.md#create-a-reproducible-zip) to produce the same bytes as an equivalent in-memory snapshot. It stores uncompressed files in ordinal path order with UTF-8 names, a fixed 1980 timestamp and mode 0644. The complete ZIP must fit in 16 MiB. Packaging checks the source against the inspection and verifies the final ZIP inventory and hashes. Keep secrets out of the manifest and Markdown. Review the entire ZIP before sending it.
 
 ## Submit manually
 

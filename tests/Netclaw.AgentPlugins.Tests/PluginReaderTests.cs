@@ -50,6 +50,80 @@ public sealed class PluginReaderTests
     }
 
     [Fact]
+    public void Packaging_matches_across_sources_and_rejects_changes_since_inspection()
+    {
+        using var temp = new TempFolder();
+        var directory = temp.Root.FullName;
+        var files = new Dictionary<string, byte[]>
+        {
+            ["skills/alpha/references/café.md"] = "# Guide\r\n"u8.ToArray(),
+            [Alpha] = Encoding.UTF8.GetBytes(Good),
+            ["skills/alpha/scripts/run.md"] = "excluded"u8.ToArray(),
+            ["plugin.json"] = Encoding.UTF8.GetBytes(Portable)
+        };
+        foreach (var (path, bytes) in files)
+        {
+            var file = Path.Combine(directory, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllBytes(file, bytes);
+        }
+
+        var inspection = PluginReader.InspectFiles(files);
+        var archive = PluginPackage.Create(files, inspection);
+        Assert.Equal(archive, PluginPackage.Create(directory, inspection));
+        Assert.Equal(["plugin.json", Alpha, "skills/alpha/references/café.md"],
+            PluginReader.InspectZip(archive).Files.Select(f => f.Path));
+
+        files[Alpha][^1] = (byte)'!';
+        File.WriteAllBytes(Path.Combine(directory, Alpha), files[Alpha]);
+        Assert.Throws<InvalidDataException>(() => PluginPackage.Create(files, inspection));
+        Assert.Throws<InvalidDataException>(() => PluginPackage.Create(directory, inspection));
+        files[Alpha] = Encoding.UTF8.GetBytes(Good);
+        files["skills/alpha/scripts/run.md"][0] = (byte)'E';
+        Assert.Throws<InvalidDataException>(() => PluginPackage.Create(files, inspection));
+        files["skills/alpha/scripts/run.md"][0] = (byte)'e';
+        files.Remove("skills/alpha/references/café.md");
+        Assert.Throws<InvalidDataException>(() => PluginPackage.Create(files, inspection));
+    }
+
+    [Theory]
+    [InlineData(".github/workflows")]
+    [InlineData("nested/.GIT")]
+    [InlineData(".env.local")]
+    public void Codex_cannot_package_skills_from_private_roots(string root)
+    {
+        var files = new Dictionary<string, byte[]>
+        {
+            [Codex] = Encoding.UTF8.GetBytes($$"""{"name":"demo","skills":"{{root}}"}"""),
+            [$"{root}/alpha/SKILL.md"] = Encoding.UTF8.GetBytes(Good)
+        };
+        Assert.Single(PluginReader.InspectFiles(files).Skills);
+        Assert.Throws<InvalidDataException>(() => PluginPackage.Create(files));
+    }
+
+    [Fact]
+    public void Excluded_snapshot_files_still_count_toward_source_limits()
+    {
+        var files = new Dictionary<string, byte[]>
+        {
+            ["plugin.json"] = Encoding.UTF8.GetBytes(Portable),
+            [Alpha] = Encoding.UTF8.GetBytes(Good),
+            ["ignored.bin"] = new byte[4 * 1024 * 1024 + 1]
+        };
+        Assert.Throws<InvalidDataException>(() => PluginPackage.Create(files));
+    }
+
+    [Fact]
+    public void Packaging_requires_a_skill_and_rejects_invalid_siblings()
+    {
+        var files = new Dictionary<string, byte[]> { ["plugin.json"] = Encoding.UTF8.GetBytes(Portable) };
+        Assert.Throws<InvalidDataException>(() => PluginPackage.Create(files));
+        files[Alpha] = Encoding.UTF8.GetBytes(Good);
+        files[Beta] = "invalid"u8.ToArray();
+        Assert.Throws<InvalidDataException>(() => PluginPackage.Create(files));
+    }
+
+    [Fact]
     public void Extra_metadata_is_inert_and_non_Markdown_files_are_excluded()
     {
         var plugin = Inspect((Codex, """{"name":"demo"}"""),
@@ -174,8 +248,18 @@ public sealed class PluginReaderTests
     [InlineData("skills/alpha/skill.md")]
     [InlineData("skills/alpha/SKILL.md/extra")]
     [InlineData("skills/alpha")]
-    public void Unsafe_or_ambiguous_entries_reject_the_whole_package(string path) =>
+    public void Unsafe_or_ambiguous_entries_reject_the_whole_package(string path)
+    {
         Assert.Throws<InvalidDataException>(() => Inspect(("plugin.json", Portable), (Alpha, Good), (path, "text")));
+        var files = new Dictionary<string, byte[]>
+        {
+            ["plugin.json"] = Encoding.UTF8.GetBytes(Portable),
+            [Alpha] = Encoding.UTF8.GetBytes(Good),
+            [path] = "text"u8.ToArray()
+        };
+        Assert.Throws<InvalidDataException>(() => PluginReader.InspectFiles(files));
+        Assert.Throws<InvalidDataException>(() => PluginPackage.Create(files));
+    }
 
     [Theory]
     [InlineData("Beta")]

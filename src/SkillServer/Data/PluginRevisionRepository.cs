@@ -36,9 +36,8 @@ internal sealed class PluginRevisionRepository(DatabaseInitializer database)
 
         if (inspection.Name != binding.ManifestName)
             return new StageResult.Conflict("Manifest name does not match the configured binding.");
-        if (inspection.Skills.Count == 0 || inspection.Files.Any(file => file.Kind == PluginFileKind.Excluded)
-            || inspection.Diagnostics.Any(d => d.Kind == PluginDiagnosticKind.InvalidSkill))
-            return new StageResult.Invalid("Expected at least one skill, no invalid skills and no excluded files.");
+        if (PluginPackage.GetErrors(inspection, archive: true).FirstOrDefault() is { } error)
+            return new StageResult.Invalid(error);
 
         var revision = Sha256Digest.FromHex(Convert.ToHexStringLower(SHA256.HashData(archive)));
         var pluginId = binding.PluginId;

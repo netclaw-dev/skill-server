@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(NetLibVersion)</TargetFramework>
-    <Description>Inspect Agent Plugins and Codex packages locally, including skills, Markdown resources, diagnostics and file digests.</Description>
+    <Description>Inspect Agent Plugins and Codex packages and create reproducible skills-only ZIPs from directories or in-memory files.</Description>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>

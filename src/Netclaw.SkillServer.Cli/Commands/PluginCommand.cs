@@ -12,7 +12,6 @@ using Netclaw.SkillClient;
 using Netclaw.SkillServer.Cli.Config;
 using Netclaw.SkillServer.Cli.Json;
 using Netclaw.SkillServer.Cli.Output;
-using Netclaw.SkillServer.Cli.Publishing;
 
 namespace Netclaw.SkillServer.Cli.Commands;
 
@@ -48,23 +47,9 @@ internal sealed class PluginReport
                 .Select(d => $"{d.Path}: {d.Message}").ToArray(),
             DryRun = dryRun
         };
-        foreach (var issue in inspection.Diagnostics.Where(d => d.Kind == PluginDiagnosticKind.InvalidSkill))
-            report.Errors.Add($"{issue.Path}: {issue.Message}");
-        if (inspection.Skills.Count == 0)
-            report.Errors.Add("The plugin must contain at least one valid skill.");
-        if (archive && report.Excluded.Length > 0)
-            report.Errors.Add("ZIP contains excluded files. Package the plugin directory first.");
-        // A Codex manifest can select an additional root outside skills/.
-        if (inspection.Skills.Any(s => s.Path.Split('/').Any(IsPrivateDirectory)))
-            report.Errors.Add("Skills cannot be packaged from Git, workflow or environment directories.");
+        report.Errors.AddRange(PluginPackage.GetErrors(inspection, archive));
         return report;
     }
-
-    private static bool IsPrivateDirectory(string name) =>
-        name.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals(".github", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals(".env", StringComparison.OrdinalIgnoreCase) ||
-        name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase);
 }
 
 internal static class PluginCommand
@@ -105,7 +90,7 @@ internal static class PluginCommand
                 throw new InvalidDataException("Package expects a plugin directory.");
             if (!directory && !File.Exists(source))
                 throw new InvalidDataException("Plugin source does not exist or cannot be read.");
-            var archive = directory ? null : PluginPackage.ReadArchive(source);
+            var archive = directory ? null : ReadArchive(source);
             var inspection = archive == null ? PluginReader.InspectDirectory(source) : PluginReader.InspectZip(archive);
             report = PluginReport.From(inspection, archive != null, args.DryRun);
             if (report.Errors.Count == 0 && (submit || package || archive != null))
@@ -156,6 +141,19 @@ internal static class PluginCommand
 
         Print(report, args.OutputFormat == "json");
         return report.Errors.Count == 0 ? 0 : 1;
+    }
+
+    private static byte[] ReadArchive(string path)
+    {
+        using var input = File.OpenRead(path);
+        var length = input.Length;
+        if (length is 0 or > PluginReader.MaxArchiveBytes)
+            throw new InvalidDataException("Expected a nonempty ZIP up to 16 MiB.");
+        var bytes = new byte[(int)length];
+        input.ReadExactly(bytes);
+        if (input.ReadByte() != -1)
+            throw new InvalidDataException("Plugin file size changed during packaging.");
+        return bytes;
     }
 
     private static async Task<PluginRevisionResponse> SubmitAsync(PluginSubmission submission, byte[] archive)

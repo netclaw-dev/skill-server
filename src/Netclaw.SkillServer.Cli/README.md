@@ -50,6 +50,16 @@ Priority: CLI flags > environment variables > config file (`~/.skillserver/confi
 
 ## Commands
 
+### Plugin inspection and packaging
+
+```bash
+skillserver plugin inspect ./plugin --output json
+skillserver plugin package ./plugin ./candidate.zip
+skillserver plugin inspect ./candidate.zip
+```
+
+These commands run offline. Choose a new ZIP path outside the plugin directory. The CLI uses the same deterministic writer as the `Netclaw.AgentPlugins` library. See the [plugin guide](https://github.com/netclaw-dev/skill-server/blob/dev/docs/plugin-cli.md) for exclusions, checks and submission for review.
+
 ### Publishing
 
 ```bash

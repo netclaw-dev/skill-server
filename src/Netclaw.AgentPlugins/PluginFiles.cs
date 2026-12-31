@@ -34,7 +34,7 @@ internal static class PluginPath
     }
 }
 
-// Both sources must agree on the meaning of every path, including implicit parent directories.
+// All sources must agree on the meaning of every path, including implicit parent directories.
 internal sealed class PluginFiles
 {
     internal const int MaxEntries = 4096;
@@ -101,13 +101,30 @@ internal sealed class PluginFiles
         _directories.Add(path, path);
     }
 
-    public void ReadDirectory(DirectoryInfo root)
+    public static PluginFiles FromFiles(IReadOnlyDictionary<string, byte[]> source)
     {
+        ArgumentNullException.ThrowIfNull(source);
+        var files = new PluginFiles();
+        foreach (var (path, bytes) in source)
+        {
+            if (path is null || bytes is null)
+                throw new InvalidDataException("Expected a plugin path and file contents.");
+            using var input = new MemoryStream(bytes, writable: false);
+            files.AddFile(path, input, bytes.Length);
+        }
+        return files;
+    }
+
+    public static PluginFiles FromDirectory(string directory)
+    {
+        var root = new DirectoryInfo(directory);
         if (!root.Exists)
             throw new DirectoryNotFoundException(root.FullName);
         if (root.Attributes.HasFlag(FileAttributes.ReparsePoint))
             throw new InvalidDataException("The plugin root cannot be a link.");
-        Visit(root, "");
+        var files = new PluginFiles();
+        files.Visit(root, "");
+        return files;
     }
 
     private void Visit(DirectoryInfo directory, string prefix)

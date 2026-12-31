@@ -12,7 +12,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Netclaw.AgentPlugins;
-using Netclaw.SkillServer.Cli.Publishing;
 using Xunit;
 
 namespace Netclaw.SkillServer.Cli.Tests;
@@ -126,6 +125,8 @@ public sealed partial class ProgramDispatchTests
         Assert.Equal(0, (await RunCliAsync(["plugin", "package", Source, second], ct)).ExitCode);
         var bytes = await File.ReadAllBytesAsync(first, ct);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(second, ct));
+        var snapshot = expected.ToDictionary(p => p.Key, p => Encoding.UTF8.GetBytes(p.Value));
+        Assert.Equal(PluginPackage.Create(snapshot), bytes);
         var digest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));
         Assert.DoesNotContain(Key, Encoding.UTF8.GetString(bytes));
         using (var zip = ZipFile.OpenRead(first))
@@ -208,15 +209,5 @@ public sealed partial class ProgramDispatchTests
         var result = await RunCliAsync(["plugin", "submit", "demo", target, "--dry-run", "--output", "json"], ct);
         Assert.NotEqual(0, result.ExitCode);
         Assert.DoesNotContain(Key, result.StdOut + result.StdErr);
-    }
-
-    [Fact]
-    public void Packaging_detects_same_length_content_change_after_inspection()
-    {
-        WriteSource(Manifest, """{"name":"demo"}""");
-        WriteSource(Skill, "---\nname: alpha\ndescription: Example\n---\nBody");
-        var inspection = PluginReader.InspectDirectory(Source);
-        WriteSource(Skill, "---\nname: alpha\ndescription: Example\n---\nEdit");
-        Assert.Throws<InvalidDataException>(() => PluginPackage.Create(Source, inspection));
     }
 }
