@@ -94,6 +94,10 @@ internal sealed record PluginManifest(
         return path == "skills" ? ["skills"] : ["skills", path];
     }
 
+    // JsonDocument defers decoding escaped Unicode until GetString is called.
+    private static bool IsText(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String && value.GetString() is not null;
+
     private static List<string> ValidateMetadata(JsonElement root, string? schema)
     {
         var warnings = new List<string>();
@@ -109,17 +113,17 @@ internal sealed record PluginManifest(
                     break;
                 case "description" or "homepage" or "repository" or "license":
                 case "displayName" or "privacyPolicyUrl" or "termsOfServiceUrl" when schema == Schema11:
-                    if (value.ValueKind != JsonValueKind.String)
+                    if (!IsText(value))
                         throw new InvalidDataException($"The plugin manifest field '{field.Name}' must be a string.");
                     break;
                 case "author":
                     if (value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Any(p =>
-                        p.Name is not ("name" or "email" or "url") || p.Value.ValueKind != JsonValueKind.String))
+                        p.Name is not ("name" or "email" or "url") || !IsText(p.Value)))
                         throw new InvalidDataException("Invalid plugin author metadata.");
                     break;
                 case "keywords":
                     if (value.ValueKind != JsonValueKind.Array
-                        || value.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String))
+                        || value.EnumerateArray().Any(item => !IsText(item)))
                         throw new InvalidDataException("Plugin keywords must be an array of strings.");
                     break;
                 case "extensions" when schema == Schema10:
