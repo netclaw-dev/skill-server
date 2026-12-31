@@ -63,6 +63,30 @@ agents, artifact digests, optional versions and file hashes to
 `.skillserver/feed.json`. Keep the receipt with the local install. If a target
 directory already exists, the command reports a conflict and leaves it intact.
 
+### Update an installed feed
+
+```bash
+skillserver update --check
+skillserver update
+skillserver update --include-new
+```
+
+The command reads the source and agent targets from the project receipt.
+`--check` fetches the index and compares file hashes without downloading artifacts
+or writing files. `update` verifies and stages changes before it replaces any
+installed copies. A failed download or digest check leaves the previous files
+and receipt in place.
+
+The command reports new feed members. Pass `--include-new` to install them.
+Entries that disappear from the feed stay on disk. An edited or missing managed
+copy, or an existing directory for a new skill, stops the update with a
+conflict. The CLI reports the affected skill and agent. An interrupted or
+failed update never fetches from a different source.
+
+Run updates when you choose. Use only feeds you trust to supply instructions
+and companion files for your agents. The receipt tracks the artifact bytes and
+local file content. File permissions follow the local defaults.
+
 ### Plugin inspection and packaging
 
 ```bash

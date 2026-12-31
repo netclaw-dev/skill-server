@@ -78,6 +78,135 @@ public sealed partial class ProgramDispatchTests
         Assert.Single(feed.Requests);
     }
 
+    [Fact]
+    public async Task Update_Previews_applies_replacements_and_requires_opt_in_for_new_members()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.SetSkills(FeedFixture.Archive("demo", "first"), FeedFixture.Markdown("retired", "Keep this."));
+        var project = CreateProject(out _);
+        Assert.Equal(0, (await RunCliAsync(["install", feed.IndexUrl], ct, project: project)).ExitCode);
+        feed.SetSkills(FeedFixture.Archive("demo", "second", "2.0.0"), FeedFixture.Markdown("new", "New member."));
+
+        feed.Requests.Clear();
+        var preview = await RunCliAsync(["update", "--check"], ct, project: project);
+        Assert.Equal(0, preview.ExitCode);
+        Assert.Contains("Update: demo", preview.StdOut);
+        Assert.Contains("New in feed: new", preview.StdOut);
+        Assert.Contains("Absent from feed: retired", preview.StdOut);
+        Assert.Single(feed.Requests);
+        Assert.Equal("first", ReadSkillFile(project, ".agents", "demo", "references/notes.md"));
+
+        var update = await RunCliAsync(["update"], ct, project: project);
+        Assert.Equal(0, update.ExitCode);
+        Assert.Equal("second", ReadSkillFile(project, ".agents", "demo", "references/notes.md"));
+        Assert.Equal("second", ReadSkillFile(project, ".claude", "demo", "references/notes.md"));
+        Assert.False(Directory.Exists(Path.Combine(project, ".agents", "skills", "new")));
+        Assert.Contains("Keep this.", ReadSkillFile(project, ".agents", "retired", "SKILL.md"));
+
+        var include = await RunCliAsync(["update", "--include-new"], ct, project: project);
+        Assert.Equal(0, include.ExitCode);
+        Assert.Contains("New member.", ReadSkillFile(project, ".claude", "new", "SKILL.md"));
+        using var receipt = ReadFeedReceipt(project);
+        var skills = receipt.RootElement.GetProperty("skills").EnumerateArray().ToArray();
+        Assert.Equal(3, skills.Length);
+        Assert.Equal("2.0.0", skills.Single(skill => skill.GetProperty("name").GetString() == "demo")
+            .GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public async Task Update_Does_not_overwrite_a_locally_edited_copy()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.SetSkills(FeedFixture.Archive("demo", "first"));
+        var project = CreateProject(out _);
+        Assert.Equal(0, (await RunCliAsync(["install", feed.IndexUrl], ct, project: project)).ExitCode);
+        await File.WriteAllTextAsync(Path.Combine(project, ".claude", "skills", "demo", "references", "notes.md"),
+            "Local edit.", ct);
+        feed.SetSkills(FeedFixture.Archive("demo", "second", "2.0.0"));
+
+        feed.Requests.Clear();
+        var result = await RunCliAsync(["update"], ct, project: project);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Conflict for 'demo' in claude-code", result.StdErr);
+        Assert.Single(feed.Requests);
+        Assert.Equal("first", ReadSkillFile(project, ".agents", "demo", "references/notes.md"));
+        Assert.Equal("Local edit.", ReadSkillFile(project, ".claude", "demo", "references/notes.md"));
+    }
+
+    [Fact]
+    public async Task Update_Leaves_the_files_and_receipt_if_artifact_verification_fails()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.SetSkills(FeedFixture.Archive("demo", "first"), FeedFixture.Markdown("later", "First."));
+        var project = CreateProject(out _);
+        Assert.Equal(0, (await RunCliAsync(["install", feed.IndexUrl], ct, project: project)).ExitCode);
+        var receipt = Path.Combine(project, ".skillserver", "feed.json");
+        var before = File.ReadAllBytes(receipt);
+        feed.SetSkills(FeedFixture.Archive("demo", "second", "2.0.0"),
+            FeedFixture.Markdown("later", "Second.", "2.0.0") with { InvalidDigest = true });
+
+        var result = await RunCliAsync(["update"], ct, project: project);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("digest mismatch", result.StdErr);
+        Assert.Equal(before, File.ReadAllBytes(receipt));
+        Assert.Equal("first", ReadSkillFile(project, ".agents", "demo", "references/notes.md"));
+        Assert.Equal("first", ReadSkillFile(project, ".claude", "demo", "references/notes.md"));
+        Assert.Contains("First.", ReadSkillFile(project, ".agents", "later", "SKILL.md"));
+    }
+
+    [Fact]
+    public async Task Update_Restores_earlier_replacements_if_a_copy_changes_during_staging()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.SetSkills(FeedFixture.Archive("demo", "first"), FeedFixture.Markdown("later", "First."));
+        var project = CreateProject(out _);
+        Assert.Equal(0, (await RunCliAsync(["install", feed.IndexUrl], ct, project: project)).ExitCode);
+        var receipt = Path.Combine(project, ".skillserver", "feed.json");
+        var before = File.ReadAllBytes(receipt);
+        feed.SetSkills(FeedFixture.Archive("demo", "second", "2.0.0"), FeedFixture.Markdown("later", "Second.", "2.0.0"));
+        feed.OnArtifactRequested = file =>
+        {
+            if (file == "later.md")
+                File.WriteAllText(Path.Combine(project, ".claude", "skills", "later", "SKILL.md"), "Concurrent local edit.");
+        };
+
+        var result = await RunCliAsync(["update"], ct, project: project);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Conflict for 'later' in claude-code", result.StdErr);
+        Assert.Equal(before, File.ReadAllBytes(receipt));
+        Assert.Equal("first", ReadSkillFile(project, ".agents", "demo", "references/notes.md"));
+        Assert.Equal("first", ReadSkillFile(project, ".claude", "demo", "references/notes.md"));
+        Assert.Contains("First.", ReadSkillFile(project, ".agents", "later", "SKILL.md"));
+        Assert.Equal("Concurrent local edit.", ReadSkillFile(project, ".claude", "later", "SKILL.md"));
+    }
+
+    [Fact]
+    public async Task Update_Reports_an_authorization_failure_without_probing_another_url()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.SetSkills(FeedFixture.Markdown("demo", "First."));
+        var project = CreateProject(out _);
+        Assert.Equal(0, (await RunCliAsync(["install", feed.IndexUrl], ct, project: project)).ExitCode);
+        feed.Requests.Clear();
+        feed.IndexStatus = StatusCodes.Status401Unauthorized;
+
+        var result = await RunCliAsync(["update"], ct, project: project, key: "unrelated-publisher-key");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("HTTP 401", result.StdErr);
+        Assert.Equal("/packs/demo/.well-known/agent-skills/index.json", Assert.Single(feed.Requests));
+        Assert.Empty(feed.Authorization);
+        Assert.Contains("First.", ReadSkillFile(project, ".agents", "demo", "SKILL.md"));
+    }
+
     private string CreateProject(out string nested)
     {
         var project = Path.Combine(_tempDir, "project");
@@ -99,6 +228,8 @@ public sealed partial class ProgramDispatchTests
         private const string FilesPath = "/packs/demo/.well-known/agent-skills/files/";
         private readonly WebApplication _app;
         private FixtureSkill[] _skills = [];
+        public Action<string>? OnArtifactRequested { get; set; }
+        public int IndexStatus { get; set; } = StatusCodes.Status200OK;
         public ConcurrentQueue<string> Requests { get; } = new();
         public ConcurrentQueue<string> Authorization { get; } = new();
         public string IndexUrl => $"{_app.Urls.Single()}{IndexPath}";
@@ -114,8 +245,10 @@ public sealed partial class ProgramDispatchTests
                     Authorization.Enqueue(header.ToString());
                 await next(context);
             });
-            app.MapGet(IndexPath, () =>
+            app.MapGet(IndexPath, IResult () =>
             {
+                if (IndexStatus != StatusCodes.Status200OK)
+                    return Results.StatusCode(IndexStatus);
                 var skills = Volatile.Read(ref _skills);
                 var entries = skills.Select(skill => new
                 {
@@ -135,6 +268,7 @@ public sealed partial class ProgramDispatchTests
             });
             app.MapGet(FilesPath + "{file}", (string file) =>
             {
+                OnArtifactRequested?.Invoke(file);
                 var skill = Volatile.Read(ref _skills).SingleOrDefault(skill => skill.FileName == file);
                 return skill is null ? Results.NotFound() : Results.Bytes(skill.Bytes);
             });

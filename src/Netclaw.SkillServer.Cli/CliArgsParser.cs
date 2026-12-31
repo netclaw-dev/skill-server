@@ -26,6 +26,8 @@ internal sealed class ParsedArgs
     public IReadOnlyList<string> Aliases { get; init; } = [];
     public bool UnknownOption { get; init; }
     public IReadOnlyList<string> ProjectAgents { get; init; } = [];
+    public bool CheckFeedUpdate { get; init; }
+    public bool IncludeNewSkills { get; init; }
     public string? Search { get; init; }
     public int? Skip { get; init; }
     public int? Take { get; init; }
@@ -50,6 +52,8 @@ internal static class CliArgsParser
         var pluginOptions = new Dictionary<string, string>();
         var aliases = new List<string>();
         var projectAgents = new List<string>();
+        var checkFeedUpdate = false;
+        var includeNewSkills = false;
         var malformedOption = false;
         var unknownOption = false;
         var command = "";
@@ -67,7 +71,9 @@ internal static class CliArgsParser
                 continue;
             }
 
-            if (command == "install" && arg.StartsWith('-') && arg is not ("--agent" or "--help" or "-h"))
+            if (arg.StartsWith('-') &&
+                ((command == "install" && arg is not ("--agent" or "--help" or "-h")) ||
+                 (command == "update" && arg is not ("--check" or "--include-new" or "--help" or "-h"))))
             {
                 unknownOption = true;
                 continue;
@@ -77,6 +83,12 @@ internal static class CliArgsParser
             {
                 case "--agent" when command == "install" && i + 1 < args.Length && !args[i + 1].StartsWith('-'):
                     projectAgents.Add(args[++i]);
+                    break;
+                case "--check" when command == "update":
+                    checkFeedUpdate = true;
+                    break;
+                case "--include-new" when command == "update":
+                    includeNewSkills = true;
                     break;
                 case "--server-url" when i + 1 < args.Length:
                     serverUrl = args[++i];
@@ -194,6 +206,8 @@ internal static class CliArgsParser
             PluginOptions = pluginOptions,
             Aliases = aliases,
             ProjectAgents = projectAgents,
+            CheckFeedUpdate = checkFeedUpdate,
+            IncludeNewSkills = includeNewSkills,
             UnknownOption = unknownOption || (malformedOption && command == "plugin" && subCommand is not ("inspect" or "package" or "submit")),
             Search = search,
             Skip = skip,
