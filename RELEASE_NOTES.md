@@ -1,3 +1,18 @@
+#### 0.5.0 December 31st 2026 ####
+
+**Publish and recover whole plugins**
+- Inspect, package and submit a local Agent Plugin or Codex plugin with the CLI. Review the exact revision, permission warnings, names and changed references before publication. Roll back to a previously approved revision even when the source is offline.
+- Subscribe to public GitHub repositories and check for changes on demand or on a schedule. Automatic publication is a separate opt-in and pauses after rollback. For private repositories, submit a local checkout with the CLI.
+- Resolve name collisions with explicit aliases. Existing clients continue to download individual skills through the discovery feed. Clients that support plugin groups can activate a complete revision together.
+
+**Scan uploads locally**
+- SkillGuard is bundled and off by default. Normal mode blocks malicious results and warns on suspicious ones. Strict mode blocks both. Both modes refuse publication when scanning fails.
+
+**Build and upgrade**
+- Use the new Netclaw.AgentPlugins library to inspect and package a directory or ZIP without executing plugin code. The reader, client and CLI target .NET 10. The server ships as a .NET 11 Native AOT container for Linux x64 and ARM64.
+- The CLI now honors an explicit version for a skill without an embedded version. The gallery adds sub-agent version navigation.
+- Back up the data directory before upgrading from 0.4.1. Start one server against the existing volume to apply the plugin tables. Configure an operator key and plugin bindings before using plugin management. Published downloads remain public.
+
 #### 0.5.0-beta.2 December 31st 2026 ####
 
 **Plugin publication and recovery**
