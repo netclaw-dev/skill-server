@@ -79,6 +79,52 @@ public sealed partial class ProgramDispatchTests
     }
 
     [Fact]
+    public async Task Install_Explains_how_to_correct_a_base_URL_without_probing_another_path()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        var project = CreateProject(out _);
+
+        var result = await RunCliAsync(["install", feed.BaseUrl.TrimEnd('/')], ct, project: project);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("HTTP 404", result.StdErr);
+        Assert.Contains("add a trailing slash or supply the full index URL", result.StdErr);
+        Assert.Equal("/packs/demo", Assert.Single(feed.Requests));
+        Assert.False(File.Exists(Path.Combine(project, ".skillserver", "feed.json")));
+    }
+
+    [Fact]
+    public async Task Install_Distinguishes_reinstall_from_a_different_source_or_targets()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.SetSkills(FeedFixture.Markdown("demo", "Original."));
+        var project = CreateProject(out _);
+        Assert.Equal(0, (await RunCliAsync(["install", feed.BaseUrl], ct, project: project)).ExitCode);
+        var receipt = Path.Combine(project, ".skillserver", "feed.json");
+        var before = File.ReadAllBytes(receipt);
+        feed.Requests.Clear();
+
+        var differentSource = await RunCliAsync(["install", feed.IndexUrl + ".other"], ct, project: project);
+        Assert.Equal(1, differentSource.ExitCode);
+        Assert.Contains("one feed per project", differentSource.StdErr);
+        Assert.DoesNotContain("skillserver update", differentSource.StdErr);
+
+        var differentTargets = await RunCliAsync(["install", feed.IndexUrl, "--agent", "codex"], ct, project: project);
+        Assert.Equal(1, differentTargets.ExitCode);
+        Assert.Contains("different agent targets", differentTargets.StdErr);
+        Assert.DoesNotContain("skillserver update", differentTargets.StdErr);
+
+        var retry = await RunCliAsync(["install", feed.IndexUrl, "--agent", "claude-code", "--agent", "codex"], ct,
+            project: project);
+        Assert.Equal(1, retry.ExitCode);
+        Assert.Contains("skillserver update", retry.StdErr);
+        Assert.Equal(before, File.ReadAllBytes(receipt));
+        Assert.Empty(feed.Requests);
+    }
+
+    [Fact]
     public async Task Update_Previews_applies_replacements_and_requires_opt_in_for_new_members()
     {
         var ct = TestContext.Current.CancellationToken;

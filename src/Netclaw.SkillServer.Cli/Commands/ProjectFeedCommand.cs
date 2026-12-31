@@ -3,6 +3,7 @@
 //      Copyright (C) 2026 - 2026 Petabridge, LLC <https://petabridge.com>
 // </copyright>
 // -----------------------------------------------------------------------
+using System.Net;
 using System.Text.Json;
 using Netclaw.SkillClient;
 using Netclaw.SkillServer.Cli.Installation;
@@ -68,11 +69,28 @@ internal static class ProjectFeedCommand
         var source = FeedCatalog.ParseIndexUrl(args.Positional[0]);
         string[] agents = args.ProjectAgents.Count == 0 ? ["codex", "claude-code"] : args.ProjectAgents.ToArray();
         using var writeLock = project.OpenLock();
-        if (project.ReadReceipt() is not null)
-            throw new InvalidDataException("This project already has a feed receipt. Use 'skillserver update'.");
+        if (project.ReadReceipt() is { } existing)
+        {
+            if (existing.Source != source.AbsoluteUri)
+                throw new InvalidDataException("This project already tracks a different feed. The CLI supports one feed per project.");
+            if (!existing.Agents.ToHashSet(StringComparer.Ordinal).SetEquals(agents))
+                throw new InvalidDataException("This feed is already installed with different agent targets. The CLI supports one target selection per project.");
+            throw new InvalidDataException("This feed is already installed for those agents. Use 'skillserver update' to refresh it.");
+        }
 
         using var feed = new FeedCatalog(source);
-        var entries = await feed.ReadAsync(ct);
+        Dictionary<string, RfcSkillEntry> entries;
+        try
+        {
+            entries = await feed.ReadAsync(ct);
+        }
+        catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.NotFound &&
+                                                 !source.AbsolutePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException(
+                "The feed URL returned HTTP 404. If it is a feed base URL, add a trailing slash or supply the full index URL.",
+                error);
+        }
         if (entries.Count == 0)
             throw new InvalidDataException("The feed does not contain any skills.");
 
