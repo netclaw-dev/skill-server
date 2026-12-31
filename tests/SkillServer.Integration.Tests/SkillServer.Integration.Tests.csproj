@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>$(NetLibVersion)</TargetFramework>
+    <TargetFramework>$(NetTestVersion)</TargetFramework>
     <RootNamespace>SkillServer.Integration.Tests</RootNamespace>
     <AssemblyName>SkillServer.Integration.Tests</AssemblyName>
     <IsPackable>false</IsPackable>

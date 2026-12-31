@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>$(NetLibVersion)</TargetFramework>
+    <TargetFramework>$(NetServerVersion)</TargetFramework>
     <RootNamespace>SkillServer</RootNamespace>
     <AssemblyName>SkillServer</AssemblyName>
     <EnableSdkContainerSupport>true</EnableSdkContainerSupport>

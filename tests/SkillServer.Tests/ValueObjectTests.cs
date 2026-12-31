@@ -4,9 +4,25 @@
 // </copyright>
 // -----------------------------------------------------------------------
 using SkillServer.Models;
+using SkillServer.Services;
 using Xunit;
 
 namespace SkillServer.Tests;
+
+public sealed class UploadReceiptTests
+{
+    [Fact]
+    public void Uploaded_RejectsUninitializedValues()
+    {
+        var name = SkillName.Create("demo");
+        var version = SkillVersionString.Create("1.0.0");
+        var digest = Sha256Digest.FromHex(new string('a', 64));
+
+        Assert.Throws<ArgumentNullException>(() => new Uploaded(default, version, digest));
+        Assert.Throws<ArgumentNullException>(() => new Uploaded(name, default, digest));
+        Assert.Throws<ArgumentNullException>(() => new Uploaded(name, version, default));
+    }
+}
 
 public sealed class SkillNameTests
 {

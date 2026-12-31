@@ -41,6 +41,14 @@ Read `docs/TOOLING.md` for:
 
 ## Quality Bar
 
+### Domain decisions and types
+
+- Make illegal states unrepresentable where practical. Use a closed record hierarchy with sealed cases for outcomes that belong together. Use a C# 15 `readonly union` when the cases are independent types. See [upload results](src/SkillServer/Services/UploadResult.cs). A success carries a receipt. A duplicate or rejection carries a reason.
+- Use exhaustive switch expressions for closed sets. Name each case, including intentionally ignored ones. A catch-all hides future cases. Keep exhaustiveness warnings as errors. When introducing a new decision, remove an arm locally and verify the compiler names the missing case.
+- Validate input at the boundary, then carry the existing value objects through the decision. Prefer small immutable `readonly record struct` values for concepts with identity or validation rules. Guard against `default` where a struct or union can bypass construction. Keep simple flags and optional values when each has one clear meaning.
+- Give each rule one owner. Make decisions pure functions of explicit inputs. Keep SQLite, blob storage, HTTP, time and logging in the caller. Use a state machine only when a real transition needs it. A type cannot guarantee atomic writes, safe retries or cancellation.
+- Keep wire contracts separate from internal outcomes. Translate them at the endpoint. Preserve existing payloads, status codes and package targets. Prefer the smallest change that removes a real failure mode or duplicated decision.
+
 ### Code Standards
 - **AOT-ready:** No reflection-based serialization; use source generators
 - **Sealed by default:** Seal classes unless designed for inheritance
@@ -49,7 +57,9 @@ Read `docs/TOOLING.md` for:
 - **No Slopwatch violations:** `dotnet slopwatch analyze` must pass — no new violations (see baseline at `.slopwatch/baseline.json`)
 
 ### Testing Requirements
-- Unit tests for business logic and value objects
+- Start with the cheapest check that can expose the fault. Cover business decisions and value objects with focused unit tests. Add a row to an existing test when possible. For complex transitions, exercise sequences and invariants with model-based tests. Use targeted mutation tests to check that important decisions are actually asserted.
+- Test observable behavior. Reserve database, HTTP and process tests for guarantees that require those boundaries. Exercise failure paths such as duplicate submissions, cancelled writes and restarts where relevant.
+- For changes that affect trimming or Native AOT, publish and run the actual artifact. Exercise representative read and write paths with a temporary database. A managed test pass alone does not establish native compatibility.
 - Integration tests for API endpoints using `WebApplicationFactory`
 - All tests must pass on both ubuntu and windows
 

@@ -75,18 +75,7 @@ public sealed class SeedDataService
             var result = await _skillUploadService.UploadSkillMdAsync(
                 skillName.Value, version, stream, ct: ct);
 
-            if (result.Success)
-            {
-                _logger.LogInformation("Seeded skill {Name} version {Version}", name, version.Value);
-            }
-            else if (result.IsDuplicateVersion)
-            {
-                _logger.LogDebug("Skill {Name} version {Version} already exists; skipping.", name, version.Value);
-            }
-            else
-            {
-                _logger.LogWarning("Failed to seed skill {Name}: {Error}", name, result.Error);
-            }
+            LogSeedResult("skill", name, version, result);
         }
     }
 
@@ -124,18 +113,18 @@ public sealed class SeedDataService
             var result = await _subAgentUploadService.UploadSubAgentAsync(
                 skillName.Value, version, stream, ct);
 
-            if (result.Success)
-            {
-                _logger.LogInformation("Seeded sub-agent {Name} version {Version}", name, version.Value);
-            }
-            else if (result.IsDuplicateVersion)
-            {
-                _logger.LogDebug("Sub-agent {Name} version {Version} already exists; skipping.", name, version.Value);
-            }
-            else
-            {
-                _logger.LogWarning("Failed to seed sub-agent {Name}: {Error}", name, result.Error);
-            }
+            LogSeedResult("sub-agent", name, version, result);
         }
+    }
+
+    private void LogSeedResult(string kind, string name, SkillVersionString version, UploadResult result)
+    {
+        var (level, message) = result switch
+        {
+            Uploaded => (LogLevel.Information, "Seeded"),
+            DuplicateVersion => (LogLevel.Debug, "Already exists, skipping"),
+            UploadRejected rejected => (LogLevel.Warning, rejected.Reason)
+        };
+        _logger.Log(level, "Seeding {Kind} {Name} version {Version}: {Message}", kind, name, version.Value, message);
     }
 }

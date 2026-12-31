@@ -291,7 +291,9 @@ netclaw skill source add my-server --feed http://localhost:8080
 
 ### Prerequisites
 
-- .NET 10 SDK
+- .NET 11 SDK matching [global.json](global.json)
+
+The server and Aspire AppHost target .NET 11. The CLI, client and plugin reader continue to target .NET 10.
 
 ### Building
 
