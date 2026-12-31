@@ -121,6 +121,10 @@ verifies the bundled files at startup and scores new skill and sub-agent uploads
 a blob or creating a version. It considers a skill and its submitted resources together. No network access
 or Python installation is required. Restart after changing the setting.
 
+The container sets `ORT_DISABLE_TELEMETRY=1` before ONNX Runtime starts. If you run the server outside
+Docker on Linux or macOS, set this variable before launch too. The server also disables optional runtime
+events through the API, which takes effect only after initialization.
+
 | Mode | Benign | Suspicious | Malicious |
 | --- | --- | --- | --- |
 | Off (default) | No scan | No scan | No scan |

@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <ContainerPort Include="8080" Type="tcp" />
+    <!-- Opt out before ONNX Runtime initializes its telemetry provider. -->
+    <ContainerEnvironmentVariable Include="ORT_DISABLE_TELEMETRY" Value="1" />
   </ItemGroup>
 
   <PropertyGroup Label="ServerRuntimeConfig">

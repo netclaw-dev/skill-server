@@ -5,6 +5,7 @@
 // -----------------------------------------------------------------------
 using Dapper;
 using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.ML.OnnxRuntime;
 using SkillGuard;
 using SkillServer;
 using SkillServer.Data;
@@ -33,7 +34,11 @@ builder.Services.AddSingleton<SubAgentRepository>();
 builder.Services.AddSingleton<ApiKeyRepository>();
 builder.Services.AddSingleton<IndexGenerator>();
 builder.Services.AddSingleton<NativeManifestGenerator>();
-builder.Services.AddSingleton<ISkillScanner, SkillGuardScanner>();
+builder.Services.AddSingleton<ISkillScanner>(_ =>
+{
+    OrtEnv.Instance().DisableTelemetryEvents();
+    return new SkillGuardScanner();
+});
 builder.Services.AddSingleton(UploadScanner.Create);
 builder.Services.AddSingleton<SkillUploadService>();
 builder.Services.AddSingleton<SubAgentUploadService>();
