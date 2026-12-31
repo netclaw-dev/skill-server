@@ -5,6 +5,7 @@
 // -----------------------------------------------------------------------
 using Dapper;
 using Microsoft.AspNetCore.StaticFiles;
+using SkillGuard;
 using SkillServer;
 using SkillServer.Data;
 using SkillServer.Models;
@@ -32,6 +33,8 @@ builder.Services.AddSingleton<SubAgentRepository>();
 builder.Services.AddSingleton<ApiKeyRepository>();
 builder.Services.AddSingleton<IndexGenerator>();
 builder.Services.AddSingleton<NativeManifestGenerator>();
+builder.Services.AddSingleton<ISkillScanner, SkillGuardScanner>();
+builder.Services.AddSingleton(UploadScanner.Create);
 builder.Services.AddSingleton<SkillUploadService>();
 builder.Services.AddSingleton<SubAgentUploadService>();
 builder.Services.AddSingleton<SkillArchiveBackfillService>();
@@ -39,6 +42,9 @@ builder.Services.AddSingleton<ApiKeyService>();
 builder.Services.AddSingleton<SeedDataService>();
 
 var app = builder.Build();
+
+// Verify the bundled model before migrating the database when scanning is enabled.
+app.Services.GetRequiredService<UploadScanner>();
 
 // Initialize database
 var dbInitializer = app.Services.GetRequiredService<DatabaseInitializer>();

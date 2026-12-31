@@ -16,16 +16,19 @@ public sealed partial class SubAgentUploadService
 {
     private readonly SubAgentRepository _repository;
     private readonly BlobStorage _blobStorage;
+    private readonly UploadScanner _scanner;
     private readonly ILogger<SubAgentUploadService> _logger;
     private readonly IDeserializer _yamlDeserializer;
 
     public SubAgentUploadService(
         SubAgentRepository repository,
         BlobStorage blobStorage,
+        UploadScanner scanner,
         ILogger<SubAgentUploadService> logger)
     {
         _repository = repository;
         _blobStorage = blobStorage;
+        _scanner = scanner;
         _logger = logger;
         _yamlDeserializer = new StaticDeserializerBuilder(new SkillServerYamlContext())
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
@@ -76,44 +79,41 @@ public sealed partial class SubAgentUploadService
             return new UploadRejected("Invalid prefillTimeoutSeconds. Must be between 5 and 3600.");
 
         var subAgent = await _repository.GetSubAgentByNameAsync(name.Value, ct);
-        long subAgentId;
+        if (subAgent is not null && await _repository.GetVersionAsync(subAgent.Id, version.Value, ct) is not null)
+            return new DuplicateVersion($"Version {version.Value} already exists for sub-agent {name.Value}.");
 
-        if (subAgent is null)
+        return await _scanner.ScanAsync(agentMdContent, [], ct) switch
         {
-            subAgentId = await _repository.CreateSubAgentAsync(name.Value, ct);
-            _logger.LogInformation("Created new sub-agent {Name}", name.Value);
-        }
-        else
+            UploadScanFailure failure => failure,
+            ScanPassed scan => await StoreAsync(scan)
+        };
+
+        async Task<UploadResult> StoreAsync(ScanPassed scan)
         {
-            subAgentId = subAgent.Id;
+            var subAgentId = subAgent?.Id ?? await _repository.CreateSubAgentAsync(name.Value, ct);
+            var contentBytes = Encoding.UTF8.GetBytes(agentMdContent);
+            var (digest, sizeBytes) = await _blobStorage.StoreAsync(contentBytes, ct);
+            var parsedDigest = Sha256Digest.Create(digest);
 
-            var existingVersion = await _repository.GetVersionAsync(subAgentId, version.Value, ct);
-            if (existingVersion is not null)
-                return new DuplicateVersion($"Version {version.Value} already exists for sub-agent {name.Value}.");
+            await _repository.CreateVersionAsync(
+                subAgentId,
+                version.Value,
+                frontmatter.Description,
+                modelRole,
+                timeoutSeconds,
+                frontmatter.PrefillTimeoutSeconds,
+                visibility,
+                frontmatter.EmitStructuredFindings ?? false,
+                parsedDigest.Value,
+                sizeBytes,
+                ct);
+
+            await _repository.UpdateSubAgentTimestampAsync(subAgentId, ct);
+
+            _logger.LogInformation("Uploaded sub-agent {Name} version {Version} ({Digest})", name.Value, version.Value, parsedDigest.Value);
+
+            return new Uploaded(name, version, parsedDigest, scan.Verdict);
         }
-
-        var contentBytes = Encoding.UTF8.GetBytes(agentMdContent);
-        var (digest, sizeBytes) = await _blobStorage.StoreAsync(contentBytes, ct);
-        var parsedDigest = Sha256Digest.Create(digest);
-
-        await _repository.CreateVersionAsync(
-            subAgentId,
-            version.Value,
-            frontmatter.Description,
-            modelRole,
-            timeoutSeconds,
-            frontmatter.PrefillTimeoutSeconds,
-            visibility,
-            frontmatter.EmitStructuredFindings ?? false,
-            parsedDigest.Value,
-            sizeBytes,
-            ct);
-
-        await _repository.UpdateSubAgentTimestampAsync(subAgentId, ct);
-
-        _logger.LogInformation("Uploaded sub-agent {Name} version {Version} ({Digest})", name.Value, version.Value, parsedDigest.Value);
-
-        return new Uploaded(name, version, parsedDigest);
     }
 
     private ParsedSubAgent? Parse(string content)

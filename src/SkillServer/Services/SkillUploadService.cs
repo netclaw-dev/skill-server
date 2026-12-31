@@ -21,16 +21,19 @@ public sealed partial class SkillUploadService
 {
     private readonly SkillRepository _repository;
     private readonly BlobStorage _blobStorage;
+    private readonly UploadScanner _scanner;
     private readonly ILogger<SkillUploadService> _logger;
     private readonly IDeserializer _yamlDeserializer;
 
     public SkillUploadService(
         SkillRepository repository,
         BlobStorage blobStorage,
+        UploadScanner scanner,
         ILogger<SkillUploadService> logger)
     {
         _repository = repository;
         _blobStorage = blobStorage;
+        _scanner = scanner;
         _logger = logger;
         _yamlDeserializer = new StaticDeserializerBuilder(new SkillServerYamlContext())
             .WithNamingConvention(HyphenatedNamingConvention.Instance)
@@ -42,14 +45,22 @@ public sealed partial class SkillUploadService
     /// <summary>
     /// Uploads a skill from a SKILL.md file.
     /// </summary>
-    public async Task<UploadResult> UploadSkillMdAsync(
+    public Task<UploadResult> UploadSkillMdAsync(
         SkillName name,
         SkillVersionString version,
         Stream content,
         string? category = null,
-        CancellationToken ct = default)
-    {
+        CancellationToken ct = default) =>
+        UploadSkillMdAsync(name, version, content, [], category, ct);
 
+    private async Task<UploadResult> UploadSkillMdAsync(
+        SkillName name,
+        SkillVersionString version,
+        Stream content,
+        IReadOnlyList<SkillArchiveResource> resources,
+        string? category,
+        CancellationToken ct)
+    {
         // Read content
         using var reader = new StreamReader(content);
         var skillMdContent = await reader.ReadToEndAsync(ct);
@@ -82,49 +93,41 @@ public sealed partial class SkillUploadService
             routesToSubagent = subagentName.Value.Value;
         }
 
-        // Store the blob
-        var contentBytes = Encoding.UTF8.GetBytes(skillMdContent);
-        var (digest, sizeBytes) = await _blobStorage.StoreAsync(contentBytes, ct);
-
-        // Get or create skill
         var skill = await _repository.GetSkillByNameAsync(name.Value, ct);
-        long skillId;
+        if (skill is not null && await _repository.GetVersionAsync(skill.Id, version.Value, ct) is not null)
+            return new DuplicateVersion($"Version {version.Value} already exists for skill {name.Value}.");
 
-        if (skill is null)
+        return await _scanner.ScanAsync(skillMdContent, resources, ct) switch
         {
-            skillId = await _repository.CreateSkillAsync(name.Value, ct);
-            _logger.LogInformation("Created new skill {Name}", name.Value);
-        }
-        else
+            UploadScanFailure failure => failure,
+            ScanPassed scan => await StoreAsync(scan)
+        };
+
+        async Task<UploadResult> StoreAsync(ScanPassed scan)
         {
-            skillId = skill.Id;
+            var skillId = skill?.Id ?? await _repository.CreateSkillAsync(name.Value, ct);
+            var contentBytes = Encoding.UTF8.GetBytes(skillMdContent);
+            var (digest, sizeBytes) = await _blobStorage.StoreAsync(contentBytes, ct);
 
-            // Check if version already exists
-            var existingVersion = await _repository.GetVersionAsync(skillId, version.Value, ct);
-            if (existingVersion is not null)
-            {
-                return new DuplicateVersion($"Version {version.Value} already exists for skill {name.Value}.");
-            }
+            // Create version
+            var parsedDigest = Sha256Digest.Create(digest);
+            await _repository.CreateVersionAsync(
+                skillId,
+                version.Value,
+                description,
+                category ?? frontmatter.Metadata?.GetValueOrDefault("category"),
+                SkillTypes.SkillMd,
+                parsedDigest.Value,
+                sizeBytes,
+                ct,
+                routesToSubagent: routesToSubagent);
+
+            await _repository.UpdateSkillTimestampAsync(skillId, ct);
+
+            _logger.LogInformation("Uploaded skill {Name} version {Version} ({Digest})", name.Value, version.Value, parsedDigest.Value);
+
+            return new Uploaded(name, version, parsedDigest, scan.Verdict);
         }
-
-        // Create version
-        var parsedDigest = Sha256Digest.Create(digest);
-        var versionId = await _repository.CreateVersionAsync(
-            skillId,
-            version.Value,
-            description,
-            category ?? frontmatter.Metadata?.GetValueOrDefault("category"),
-            SkillTypes.SkillMd,
-            parsedDigest.Value,
-            sizeBytes,
-            ct,
-            routesToSubagent: routesToSubagent);
-
-        await _repository.UpdateSkillTimestampAsync(skillId, ct);
-
-        _logger.LogInformation("Uploaded skill {Name} version {Version} ({Digest})", name.Value, version.Value, parsedDigest.Value);
-
-        return new Uploaded(name, version, parsedDigest);
     }
 
     /// <summary>
@@ -155,7 +158,7 @@ public sealed partial class SkillUploadService
 
         // First upload the SKILL.md
         using var skillMdUploadStream = new MemoryStream(skillMdBytes, writable: false);
-        var result = await UploadSkillMdAsync(name, version, skillMdUploadStream, category, ct);
+        var result = await UploadSkillMdAsync(name, version, skillMdUploadStream, resourceContents, category, ct);
         if (result is not Uploaded)
             return result;
 
