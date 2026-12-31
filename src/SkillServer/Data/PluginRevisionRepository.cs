@@ -3,6 +3,7 @@
 //      Copyright (C) 2026 - 2026 Petabridge, LLC <https://petabridge.com>
 // </copyright>
 // -----------------------------------------------------------------------
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Dapper;
@@ -21,9 +22,25 @@ internal sealed class PluginRevisionRepository(DatabaseInitializer database)
 {
     private const int PolicyVersion = 1;
 
-    public async Task<StageResult> StageAsync(PluginBinding binding, PluginInspection inspection,
-        Sha256Digest revision, byte[] archive, AuthenticatedOperator submitter, string? commit, CancellationToken ct)
+    public async Task<StageResult> StageAsync(PluginBinding binding, byte[] archive, PluginOrigin origin, CancellationToken ct)
     {
+        PluginInspection inspection;
+        try
+        {
+            inspection = PluginReader.InspectZip(archive);
+        }
+        catch (InvalidDataException)
+        {
+            return new StageResult.Invalid("Invalid ZIP or plugin manifest.");
+        }
+
+        if (inspection.Name != binding.ManifestName)
+            return new StageResult.Conflict("Manifest name does not match the configured binding.");
+        if (inspection.Skills.Count == 0 || inspection.Files.Any(file => file.Kind == PluginFileKind.Excluded)
+            || inspection.Diagnostics.Any(d => d.Kind == PluginDiagnosticKind.InvalidSkill))
+            return new StageResult.Invalid("Expected at least one skill, no invalid skills and no excluded files.");
+
+        var revision = Sha256Digest.FromHex(Convert.ToHexStringLower(SHA256.HashData(archive)));
         var pluginId = binding.PluginId;
         var digest = revision.Value;
         // Dapper.AOT needs the type before the JSON source generator runs.
@@ -40,6 +57,15 @@ internal sealed class PluginRevisionRepository(DatabaseInitializer database)
         if (originalName is not null && originalName != inspection.Name)
             return new StageResult.Conflict("Registry ID already bound to a different plugin.");
 
+        if (origin is PluginOrigin.ServerSync sync)
+        {
+            var originalSource = await connection.QuerySingleOrDefaultAsync<string>(
+                "SELECT source_id FROM plugin_checks WHERE plugin_id = @pluginId AND source_id IS NOT NULL LIMIT 1",
+                new { pluginId, ct }, transaction);
+            if (originalSource is not null && originalSource != sync.SourceId)
+                return new StageResult.Conflict("Registry ID already bound to a different sync source.");
+        }
+
         var prior = await connection.QuerySingleOrDefaultAsync<StoredDecision>(
             """
             SELECT status AS Status, (policy = @policy AND report = @report) AS SameReport
@@ -52,7 +78,7 @@ internal sealed class PluginRevisionRepository(DatabaseInitializer database)
             ORDER BY status = 'approved' DESC LIMIT 1
             """, new { pluginId, version, digest, ct }, transaction);
 
-        var decision = StageResult.Decide(prior, contender, inspection.RequiresReview);
+        var decision = StageResult.Decide(revision, prior, contender, inspection.RequiresReview);
         if (decision is StageResult.Conflict)
             return decision;
 
@@ -75,11 +101,20 @@ internal sealed class PluginRevisionRepository(DatabaseInitializer database)
             await insert.ExecuteNonQueryAsync(ct);
         }
 
-        await connection.ExecuteAsync(
-            """
-            INSERT INTO plugin_checks (plugin_id, digest, submitter_key_id, reported_commit, checked_at)
-            VALUES (@pluginId, @digest, @keyId, @commit, @now)
-            """, new { pluginId, digest, keyId = submitter.KeyId, commit, now = DateTimeOffset.UtcNow.ToString("O"), ct }, transaction);
+        var now = DateTimeOffset.UtcNow.ToString("O");
+        _ = origin switch
+        {
+            PluginOrigin.Upload upload => await connection.ExecuteAsync(
+                """
+                INSERT INTO plugin_checks (plugin_id, digest, submitter_key_id, reported_commit, checked_at)
+                VALUES (@pluginId, @digest, @keyId, @commit, @now)
+                """, new { pluginId, digest, keyId = upload.Submitter.KeyId, commit = upload.ReportedCommit, now, ct }, transaction),
+            PluginOrigin.ServerSync source => await connection.ExecuteAsync(
+                """
+                INSERT INTO plugin_checks (plugin_id, digest, source_id, resolved_commit, checked_at)
+                VALUES (@pluginId, @digest, @sourceId, @commit, @now)
+                """, new { pluginId, digest, sourceId = source.SourceId, commit = source.ResolvedCommit, now, ct }, transaction)
+        };
         await transaction.CommitAsync(ct);
         return decision;
     }

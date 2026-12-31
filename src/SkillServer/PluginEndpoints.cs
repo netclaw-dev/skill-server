@@ -4,7 +4,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using Microsoft.AspNetCore.Http.Features;
 using Netclaw.AgentPlugins;
 using SkillServer.Data;
@@ -56,33 +55,17 @@ internal static class PluginEndpoints
         if (archive is null)
             return PluginError(413, "too_large", "Plugin ZIP exceeds 16 MiB.");
 
-        PluginInspection inspection;
-        try
-        {
-            inspection = PluginReader.InspectZip(archive);
-        }
-        catch (InvalidDataException)
-        {
-            return PluginError(400, "invalid_plugin", "Invalid ZIP or plugin manifest.");
-        }
-
-        if (inspection.Name != binding.ManifestName)
-            return PluginError(409, "plugin_conflict", "Manifest name does not match the configured binding.");
-        if (inspection.Skills.Count == 0 || inspection.Files.Any(file => file.Kind == PluginFileKind.Excluded)
-            || inspection.Diagnostics.Any(d => d.Kind == PluginDiagnosticKind.InvalidSkill))
-            return PluginError(400, "invalid_plugin", "Expected at least one skill, no invalid skills and no excluded files.");
-
-        var digest = Sha256Digest.FromHex(Convert.ToHexStringLower(SHA256.HashData(archive)));
-        var result = await repository.StageAsync(binding, inspection, digest, archive, submitter, commit, ct);
+        var result = await repository.StageAsync(binding, archive, new PluginOrigin.Upload(submitter, commit), ct);
         return result switch
         {
-            StageResult.Pending pending => Receipt("pending", pending.Created ? 201 : 200, pending.RequiresReview),
-            StageResult.Approved => Receipt("approved"),
-            StageResult.Rejected => Receipt("rejected"),
+            StageResult.Pending pending => Receipt(pending.Digest, "pending", pending.Created ? 201 : 200, pending.RequiresReview),
+            StageResult.Approved approved => Receipt(approved.Digest, "approved"),
+            StageResult.Rejected rejected => Receipt(rejected.Digest, "rejected"),
+            StageResult.Invalid invalid => PluginError(400, "invalid_plugin", invalid.Reason),
             StageResult.Conflict conflict => PluginError(409, "plugin_conflict", conflict.Reason)
         };
 
-        IResult Receipt(string status, int code = 200, bool requiresReview = false) =>
+        IResult Receipt(Sha256Digest digest, string status, int code = 200, bool requiresReview = false) =>
             Results.Json(new PluginRevisionResponse(binding.PluginId, digest.Value, digest.Value, status, requiresReview),
                 SkillServerJsonContext.Default.PluginRevisionResponse, statusCode: code);
     }

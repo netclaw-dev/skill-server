@@ -41,7 +41,7 @@ A new revision returns HTTP 201. An exact replay returns HTTP 200. For example, 
 }
 ```
 
-- The server hashes the exact ZIP bytes. Even ZIP metadata or a changed reference can produce another revision. Retry a lost response with the same bytes. Each successful check records the key ID, time and optional commit.
+- The server hashes the exact ZIP bytes. Even ZIP metadata or a changed reference can produce another revision. Retry a lost response with the same bytes. Each successful upload records the key ID, time and optional reported commit.
 - `pending` always awaits a human decision. `requiresReview` flags reader warnings or another pending digest with the same label at the time of the request. Replaying either draft recomputes that flag.
 - Versions are optional opaque labels. Unversioned revisions are independent. A rejected draft releases its label. In this staging schema, an `approved` revision reserves its non-null label exclusively. Approval does not publish anything.
 - Replays preserve `rejected` and `approved` decisions with `requiresReview: false`. A changed policy or report prevents reusing approval. There is no decision writer in this API.
@@ -57,6 +57,14 @@ Errors use `{ "error": "...", "message": "..." }`.
 | 409 | Identity mismatch, claimed label or stale approval |
 | 413 | ZIP exceeds 16 MiB, including streamed bodies |
 | 415 | Expected application/zip |
+
+## Where a revision came from
+
+HTTP submissions always record the authenticated operator. A reported commit remains a claim even if it matches a full commit ID. The same staging operation also accepts an internal server check with a stable source ID and a full resolved Git commit. The first such check pins the source ID for that plugin. Changing to a different source requires a fresh registration.
+
+The two paths inspect the same ZIP and share a revision when the plugin ID and bytes match. Each check keeps its own provenance. Only the upload path is exposed here. Fetching a repository and scheduling checks are separate work in [#171](https://github.com/netclaw-dev/skill-server/issues/171) and [#172](https://github.com/netclaw-dev/skill-server/issues/172).
+
+Different plugins can stage the same declared skill name. Public names are checked at publication, outside this private store. No aliases are applied to the submitted archive.
 
 ## Persistence
 

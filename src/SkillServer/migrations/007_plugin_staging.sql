@@ -19,8 +19,21 @@ CREATE TABLE IF NOT EXISTS plugin_checks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     plugin_id TEXT NOT NULL,
     digest TEXT NOT NULL,
-    submitter_key_id INTEGER NOT NULL,
+    submitter_key_id INTEGER,
     reported_commit TEXT,
+    source_id TEXT,
+    resolved_commit TEXT,
     checked_at TEXT NOT NULL,
+    CHECK (
+        (submitter_key_id IS NOT NULL AND source_id IS NULL AND resolved_commit IS NULL)
+        OR
+        (submitter_key_id IS NULL AND reported_commit IS NULL
+         AND source_id IS NOT NULL AND length(source_id) > 0
+         AND resolved_commit IS NOT NULL AND length(resolved_commit) IN (40, 64)
+         AND resolved_commit NOT GLOB '*[^0-9a-f]*')
+    ),
     FOREIGN KEY (plugin_id, digest) REFERENCES plugin_revisions(plugin_id, digest)
 );
+
+CREATE INDEX IF NOT EXISTS idx_plugin_sync_source ON plugin_checks(plugin_id, source_id)
+    WHERE source_id IS NOT NULL;

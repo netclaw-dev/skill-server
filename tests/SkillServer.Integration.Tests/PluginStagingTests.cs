@@ -13,8 +13,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using Netclaw.AgentPlugins;
 using Netclaw.SkillClient;
+using SkillServer.Data;
+using SkillServer.Services;
 using Xunit;
 
 namespace SkillServer.Integration.Tests;
@@ -111,6 +114,37 @@ public sealed class PluginStagingTests : IDisposable
             using var response = await reader.GetAsync(path, Token);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task ServerSyncAndUploadShareBytesButKeepIndependentProvenance()
+    {
+        await using var server = new Server(_path);
+        using var client = server.CreateClient();
+        var repository = server.Services.GetRequiredService<PluginRevisionRepository>();
+        var binding = new PluginBinding("demo.tools", "example");
+        var zip = Package();
+        var commit = new string('b', 40);
+        var source = new PluginOrigin.ServerSync("example-source", commit);
+
+        Assert.Throws<ArgumentException>(() => new PluginOrigin.ServerSync("example-source", "1234567"));
+        Assert.IsType<StageResult.Invalid>(await repository.StageAsync(binding, zip[..10], source, Token));
+        Assert.IsType<StageResult.Conflict>(await repository.StageAsync(binding, Package(manifest: """{"name":"other"}"""), source, Token));
+        var synced = Assert.IsType<StageResult.Pending>(await repository.StageAsync(binding, zip, source, Token));
+        Assert.True(synced.Created);
+        var receipt = await Submit(client, zip, 200, commit: commit);
+        Assert.Equal(synced.Digest.Value, receipt.GetProperty("revision").GetString());
+
+        var changedSource = new PluginOrigin.ServerSync("other-source", commit);
+        Assert.IsType<StageResult.Conflict>(await repository.StageAsync(binding, zip, changedSource, Token));
+        Assert.Equal(1L, await Scalar("SELECT count(*) FROM plugin_revisions"));
+        Assert.Equal(2L, await Scalar("SELECT count(*) FROM plugin_checks"));
+        Assert.Equal(commit, await Scalar("SELECT resolved_commit FROM plugin_checks WHERE source_id = 'example-source' AND submitter_key_id IS NULL"));
+        Assert.Equal(commit, await Scalar("SELECT reported_commit FROM plugin_checks WHERE submitter_key_id IS NOT NULL AND source_id IS NULL"));
+
+        var mixed = await Assert.ThrowsAsync<SqliteException>(() =>
+            Scalar("UPDATE plugin_checks SET submitter_key_id = 1 WHERE source_id IS NOT NULL"));
+        Assert.Equal(275, mixed.SqliteExtendedErrorCode);
     }
 
     [Fact]
