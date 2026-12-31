@@ -14,6 +14,8 @@
     <PackageReference Include="System.Numerics.Tensors" />
   </ItemGroup>
   <ItemGroup>
+    <None Remove="$(MSBuildThisFileDirectory)..\..\README.md" />
+    <None Update="README.md" Pack="true" PackagePath="\" />
     <None Update="Model/*" TargetPath="skillguard/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="LICENSE.txt;THIRD-PARTY-NOTICES.md" TargetPath="skillguard/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(PkgMicrosoft_ML_OnnxRuntime)/LICENSE" Link="skillguard/ONNX-Runtime-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
