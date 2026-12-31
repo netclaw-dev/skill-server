@@ -30,6 +30,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Netclaw.AgentPlugins\Netclaw.AgentPlugins.csproj" />
     <InternalsVisibleTo Include="SkillServer.Tests" />
   </ItemGroup>
 

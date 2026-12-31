@@ -9,15 +9,19 @@ using SkillServer.Services;
 
 namespace SkillServer;
 
+internal sealed record AuthenticatedOperator(long KeyId);
+
 public sealed class ApiKeyEndpointFilter : IEndpointFilter
 {
+    internal bool RequireAuthentication { get; init; }
+
     public async ValueTask<object?> InvokeAsync(
         EndpointFilterInvocationContext context,
         EndpointFilterDelegate next)
     {
         var apiKeyService = context.HttpContext.RequestServices.GetRequiredService<ApiKeyService>();
 
-        if (!await apiKeyService.IsAuthenticationEnabledAsync(context.HttpContext.RequestAborted))
+        if (!RequireAuthentication && !await apiKeyService.IsAuthenticationEnabledAsync(context.HttpContext.RequestAborted))
             return await next(context);
 
         var authHeader = context.HttpContext.Request.Headers.Authorization.ToString();
@@ -60,7 +64,8 @@ public sealed class ApiKeyEndpointFilter : IEndpointFilter
                 statusCode: 401);
         }
 
-        if (!await apiKeyService.ValidateKeyAsync(rawKey, context.HttpContext.RequestAborted))
+        var submitter = await apiKeyService.AuthenticateAsync(rawKey, context.HttpContext.RequestAborted);
+        if (submitter is null)
         {
             return Results.Json(
                 new ErrorResponse
@@ -72,6 +77,7 @@ public sealed class ApiKeyEndpointFilter : IEndpointFilter
                 statusCode: 403);
         }
 
+        context.HttpContext.Features.Set(submitter);
         return await next(context);
     }
 }

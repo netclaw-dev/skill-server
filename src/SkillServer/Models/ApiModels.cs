@@ -52,6 +52,9 @@ public sealed record SkillResourceUploadMetadata
     public int? UnixMode { get; init; }
 }
 
+public sealed record PluginRevisionResponse(
+    string PluginId, string Revision, string Digest, string Status, bool RequiresReview);
+
 public sealed record SubAgentUploadResponse
 {
     [JsonPropertyName("name")]
