@@ -66,19 +66,9 @@ Triggers: Push to dev/main, PRs
 | NuGet Pack | ubuntu | Pack the client, plugin reader and CLI, upload artifacts |
 | Docker Build | ubuntu | Validate container builds |
 
-### Publish NuGet (`publish_nuget.yml`)
-Triggers: Tags
+### Release (`release.yml`)
 
-Publishes `Netclaw.SkillClient` to NuGet.org.
-
-### Publish Container (`publish_container.yml`)
-Triggers: Tags
-
-| Job | Purpose |
-|-----|---------|
-| build-x64 | Build linux-x64 image |
-| build-arm64 | Build linux-arm64 image |
-| create-manifest | Multi-arch manifest to GHCR |
+Each tag builds the three NuGet packages, standalone CLI binaries and Linux x64 and ARM64 container images. After the builds pass, the workflow publishes the packages and symbols, assembles the image manifest and creates a GitHub release. Prerelease tags leave `latest` unchanged.
 
 ## Container Registry
 

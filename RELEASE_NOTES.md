@@ -1,3 +1,14 @@
+#### 0.5.0-beta.1 December 30th 2026 ####
+
+**Plugin inspection**
+- Introduce `Netclaw.AgentPlugins` for .NET 10 and later. Inspect portable Agent Plugins and Codex plugins from a local folder or ZIP. Review skills, Markdown references, file digests and diagnostics without executing plugin code (#176).
+- Reject duplicate skill identities and unquoted YAML null descriptions. Preserve quoted literals and count only the YAML content toward the front matter limit.
+
+**Server and CLI**
+- Move Skill Server and its Aspire AppHost to .NET 11. Keep the client, CLI and plugin reader on .NET 10 (#177).
+- Support Native AOT publishing, preserve API key cancellation and include multipart uploads in the OpenAPI document (#178).
+- Honor explicit CLI versions for skills without a version field and improve sub-agent version navigation in the gallery (#163, #151).
+
 #### 0.4.1 July 22nd 2026 ####
 
 **Bug Fixes**

@@ -61,6 +61,8 @@ public static class PluginReader
                 throw new InvalidDataException("Too many skill directories or overlapping skill roots.");
 
             var header = SkillHeader.Read(files[path]);
+            if (header is not null && !names.Add(header.Name))
+                throw new InvalidDataException("Two skills declare the same identity.");
             var mismatch = header is not null && header.Name != folder[(split + 1)..];
             var valid = header is not null && !(mismatch && manifest.Format == PluginFormat.Portable);
             groups.Add(folder, valid);
@@ -72,8 +74,6 @@ public static class PluginReader
                 continue;
             }
 
-            if (!names.Add(header.Name))
-                throw new InvalidDataException("Two skills declare the same identity.");
             if (mismatch)
                 diagnostics.Add(new(PluginDiagnosticKind.Review, path, "Codex skill uses a different name from its directory."));
             if (header.HasBehaviorSettings)
