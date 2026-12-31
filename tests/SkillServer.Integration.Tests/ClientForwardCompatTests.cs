@@ -18,12 +18,15 @@ namespace SkillServer.Integration.Tests;
 /// </summary>
 public sealed class ClientForwardCompatTests
 {
-    private sealed class CannedJsonHandler(string json) : HttpMessageHandler
+    private sealed class CannedJsonHandler(string json, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
+        public int Requests { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            Requests++;
+            var response = new HttpResponseMessage(status)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
             };
@@ -69,6 +72,74 @@ public sealed class ClientForwardCompatTests
         Assert.NotNull(manifest);
         Assert.Equal("/skills/v1/index.json", manifest.Versions["v1"].Skills.Href);
         Assert.Equal("/subagents/v1/index.json", manifest.Versions["v1"].SubAgents.Href);
+        Assert.Null(await client.GetNativePluginIndexAsync(ct));
+    }
+
+    [Fact]
+    public async Task IncompletePluginInventoryIsNotAWithdrawal()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var native = CreateClient("""
+            {"kind":"plugin-index","plugins":[{"pluginId":"demo","generation":2,"version":null,"skills":[]}]}
+            """);
+        await Assert.ThrowsAsync<System.Text.Json.JsonException>(() =>
+            native.GetNativePluginIndexAsync(new NativeManifestLink { Href = "/plugins" }, ct));
+
+        using var broken = CreateClient("""
+            {"skills":[],"pluginGroups":[{"pluginId":"demo","generation":2,"names":["example"],
+              "revision":"sha256:1111111111111111111111111111111111111111111111111111111111111111"}]}
+            """);
+        await Assert.ThrowsAsync<InvalidDataException>(() => broken.GetRfcIndexAsync(ct));
+        using var legacy = CreateClient("""{"skills":[]}""");
+        Assert.Null((await legacy.GetRfcIndexAsync(ct))!.PluginGroups);
+    }
+
+    [Theory]
+    [InlineData("https://elsewhere.test/plugin.zip")]
+    [InlineData("//elsewhere.test/plugin.zip")]
+    [InlineData("https://registry.test:8080/plugin.zip")]
+    [InlineData("http://registry.test/plugin.zip")]
+    [InlineData("https://user@registry.test/plugin.zip")]
+    [InlineData("/plugins/%2e%2e/private")]
+    public async Task AuthenticatedFeedClientRejectsUnsafeLinksBeforeSending(string url)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var handler = new CannedJsonHandler("{}");
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://registry.test/") };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "fixture");
+        using var client = new SkillServerClient(http);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            client.GetNativePluginIndexAsync(new NativeManifestLink { Href = url }, ct));
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            client.DownloadVerifiedArtifactBytesAsync(url, new string('0', 64), ct));
+        Assert.Equal(0, handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Redirect)]
+    [InlineData(HttpStatusCode.PartialContent)]
+    public async Task RejectsRedirectsAndPartialFeeds(HttpStatusCode status)
+    {
+        var handler = new CannedJsonHandler("""{"skills":[]}""", status);
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://registry.test/") };
+        using var client = new SkillServerClient(http);
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            client.GetRfcIndexAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(status, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task RespectsSmallerClientDownloadLimit()
+    {
+        using var http = new HttpClient(new CannedJsonHandler("""{"skills":[]}"""))
+        {
+            BaseAddress = new Uri("https://registry.test/"),
+            MaxResponseContentBufferSize = 8
+        };
+        using var client = new SkillServerClient(http);
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            client.GetRfcIndexAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(HttpRequestError.ConfigurationLimitExceeded, error.HttpRequestError);
     }
 
     [Fact]

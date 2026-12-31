@@ -30,6 +30,9 @@ public sealed record NativeVersionLinks
     [JsonPropertyName("subagents")]
     public required NativeManifestLink SubAgents { get; init; }
 
+    [JsonPropertyName("plugins")]
+    public NativeManifestLink? Plugins { get; init; }
+
     [JsonPropertyName("skillSearch")]
     public required NativeManifestLink SkillSearch { get; init; }
 

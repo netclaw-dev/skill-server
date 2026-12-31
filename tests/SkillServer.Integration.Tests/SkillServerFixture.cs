@@ -39,9 +39,14 @@ public sealed class SkillServerFixture : IAsyncLifetime
     public ValueTask InitializeAsync()
     {
         _factory = new WebApplicationFactory<Program>();
-        _httpClient = _factory.CreateClient();
+        var options = new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("http://localhost:8080"),
+            AllowAutoRedirect = false
+        };
+        _httpClient = _factory.CreateClient(options);
 
-        _authHttpClient = _factory.CreateClient();
+        _authHttpClient = _factory.CreateClient(options);
         _authHttpClient.DefaultRequestHeaders.Authorization =
             new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", TestApiKey);
 

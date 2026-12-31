@@ -35,7 +35,7 @@ The central assumption: **publishing to a feed is equivalent to influencing the 
 ## Integrity: Digest Verification
 
 - Every artifact in the RFC feed and native manifest carries a `sha256:{hex}` digest of the exact bytes at its `url`.
-- Clients **must** verify the digest before installing an artifact. `Netclaw.SkillClient` computes the hash while streaming the download and throws `InvalidDataException` on mismatch.
+- Clients **must** verify the digest before installing an artifact. `Netclaw.SkillClient` bounds and verifies the download before writing to the destination and throws `InvalidDataException` on mismatch. See [feed limits and origin checks](plugin-feeds.md#client-reads).
 - The CLI `download-subagent` command stages the download to a temporary file, verifies the digest, and only then moves it into place; it never leaves a partial or unverified file, and refuses to overwrite an existing destination without `--force`.
 - Because blobs are content-addressed by SHA-256, a substituted or corrupted artifact cannot match its advertised digest.
 

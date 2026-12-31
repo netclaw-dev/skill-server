@@ -15,6 +15,7 @@ public sealed class UploadScanner : IDisposable
 {
     private readonly ISkillScanner? _scanner;
     private readonly bool _strict;
+    internal string Mode => _scanner is null ? "Off" : _strict ? "Strict" : "Normal";
     private readonly ILogger<UploadScanner> _logger;
     private readonly ConcurrencyLimiter _gate = new(new ConcurrencyLimiterOptions
     {

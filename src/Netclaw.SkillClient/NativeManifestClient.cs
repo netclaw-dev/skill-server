@@ -3,8 +3,6 @@
 //      Copyright (C) 2026 - 2026 Petabridge, LLC <https://petabridge.com>
 // </copyright>
 // -----------------------------------------------------------------------
-using System.Net.Http.Json;
-
 namespace Netclaw.SkillClient;
 
 public sealed partial class SkillServerClient
@@ -14,7 +12,7 @@ public sealed partial class SkillServerClient
 
     public async Task<NativeRootManifest?> GetManifestAsync(CancellationToken ct = default)
     {
-        return await _httpClient.GetFromJsonAsync(
+        return await ReadFeedAsync(
             "/manifest.json",
             SkillServerClientJsonContext.Default.NativeRootManifest,
             ct);
@@ -56,14 +54,14 @@ public sealed partial class SkillServerClient
         NativeManifestLink link,
         CancellationToken ct = default)
     {
-        return GetNativeSkillIndexByHrefAsync(ResolveHref(link.Href), ct);
+        return GetNativeSkillIndexByHrefAsync(link.Href, ct);
     }
 
     public async Task<NativeSkillCollectionIndex?> GetNativeSkillIndexByHrefAsync(
         string href,
         CancellationToken ct = default)
     {
-        return await _httpClient.GetFromJsonAsync(
+        return await ReadFeedAsync(
             ResolveHref(href),
             SkillServerClientJsonContext.Default.NativeSkillCollectionIndex,
             ct);
@@ -73,14 +71,14 @@ public sealed partial class SkillServerClient
         NativeManifestPageLink link,
         CancellationToken ct = default)
     {
-        return GetNativeSkillPageAsync(ResolveHref(link.Href), ct);
+        return GetNativeSkillPageAsync(link.Href, ct);
     }
 
     public async Task<NativeSkillCollectionPage?> GetNativeSkillPageAsync(
         string href,
         CancellationToken ct = default)
     {
-        return await _httpClient.GetFromJsonAsync(
+        return await ReadFeedAsync(
             ResolveHref(href),
             SkillServerClientJsonContext.Default.NativeSkillCollectionPage,
             ct);
@@ -90,7 +88,7 @@ public sealed partial class SkillServerClient
         NativeSkillPageItem item,
         CancellationToken ct = default)
     {
-        return GetNativeSkillIdentityByHrefAsync(ResolveHref(item.Href), ct);
+        return GetNativeSkillIdentityByHrefAsync(item.Href, ct);
     }
 
     public Task<NativeSkillIdentityIndex?> GetNativeSkillIdentityAsync(string name, CancellationToken ct = default)
@@ -104,7 +102,7 @@ public sealed partial class SkillServerClient
         string href,
         CancellationToken ct = default)
     {
-        return await _httpClient.GetFromJsonAsync(
+        return await ReadFeedAsync(
             ResolveHref(href),
             SkillServerClientJsonContext.Default.NativeSkillIdentityIndex,
             ct);
@@ -114,7 +112,7 @@ public sealed partial class SkillServerClient
         NativeSkillVersionLink link,
         CancellationToken ct = default)
     {
-        return GetNativeSkillVersionByHrefAsync(ResolveHref(link.Href), ct);
+        return GetNativeSkillVersionByHrefAsync(link.Href, ct);
     }
 
     public Task<NativeSkillVersionDetail?> GetNativeSkillVersionAsync(
@@ -131,7 +129,7 @@ public sealed partial class SkillServerClient
         string href,
         CancellationToken ct = default)
     {
-        return await _httpClient.GetFromJsonAsync(
+        return await ReadFeedAsync(
             ResolveHref(href),
             SkillServerClientJsonContext.Default.NativeSkillVersionDetail,
             ct);
@@ -146,14 +144,14 @@ public sealed partial class SkillServerClient
         NativeManifestLink link,
         CancellationToken ct = default)
     {
-        return GetNativeSubAgentIndexByHrefAsync(ResolveHref(link.Href), ct);
+        return GetNativeSubAgentIndexByHrefAsync(link.Href, ct);
     }
 
     public async Task<NativeSubAgentCollectionIndex?> GetNativeSubAgentIndexByHrefAsync(
         string href,
         CancellationToken ct = default)
     {
-        return await _httpClient.GetFromJsonAsync(
+        return await ReadFeedAsync(
             ResolveHref(href),
             SkillServerClientJsonContext.Default.NativeSubAgentCollectionIndex,
             ct);
@@ -163,14 +161,14 @@ public sealed partial class SkillServerClient
         NativeManifestPageLink link,
         CancellationToken ct = default)
     {
-        return GetNativeSubAgentPageAsync(ResolveHref(link.Href), ct);
+        return GetNativeSubAgentPageAsync(link.Href, ct);
     }
 
     public async Task<NativeSubAgentCollectionPage?> GetNativeSubAgentPageAsync(
         string href,
         CancellationToken ct = default)
     {
-        return await _httpClient.GetFromJsonAsync(
+        return await ReadFeedAsync(
             ResolveHref(href),
             SkillServerClientJsonContext.Default.NativeSubAgentCollectionPage,
             ct);
@@ -180,7 +178,7 @@ public sealed partial class SkillServerClient
         NativeSubAgentPageItem item,
         CancellationToken ct = default)
     {
-        return GetNativeSubAgentIdentityByHrefAsync(ResolveHref(item.Href), ct);
+        return GetNativeSubAgentIdentityByHrefAsync(item.Href, ct);
     }
 
     public Task<NativeSubAgentIdentityIndex?> GetNativeSubAgentIdentityAsync(
@@ -196,7 +194,7 @@ public sealed partial class SkillServerClient
         string href,
         CancellationToken ct = default)
     {
-        return await _httpClient.GetFromJsonAsync(
+        return await ReadFeedAsync(
             ResolveHref(href),
             SkillServerClientJsonContext.Default.NativeSubAgentIdentityIndex,
             ct);
@@ -206,7 +204,7 @@ public sealed partial class SkillServerClient
         NativeSubAgentVersionLink link,
         CancellationToken ct = default)
     {
-        return GetNativeSubAgentVersionByHrefAsync(ResolveHref(link.Href), ct);
+        return GetNativeSubAgentVersionByHrefAsync(link.Href, ct);
     }
 
     public Task<NativeSubAgentVersionDetail?> GetNativeSubAgentVersionAsync(
@@ -223,18 +221,13 @@ public sealed partial class SkillServerClient
         string href,
         CancellationToken ct = default)
     {
-        return await _httpClient.GetFromJsonAsync(
+        return await ReadFeedAsync(
             ResolveHref(href),
             SkillServerClientJsonContext.Default.NativeSubAgentVersionDetail,
             ct);
     }
 
-    /*
-     * Resolve an href: if it already starts with "/" it's an absolute path from the server
-     * root (as returned by manifest links), otherwise prepend the API base.
-     */
-    private string ResolveHref(string href)
-    {
-        return href.StartsWith('/') ? href : Api(href);
-    }
+    // Older servers also return paths relative to /api/v1.
+    private string ResolveHref(string href) =>
+        href.StartsWith('/') || Uri.TryCreate(href, UriKind.Absolute, out _) ? href : Api(href);
 }

@@ -5,6 +5,7 @@
 // -----------------------------------------------------------------------
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
 using SkillServer.Data;
 using SkillServer.Models;
 using YamlDotNet.Core;
@@ -111,16 +112,24 @@ public sealed partial class SkillUploadService
 
             // Create version
             var parsedDigest = Sha256Digest.Create(digest);
-            await _repository.CreateVersionAsync(
-                skillId,
-                version.Value,
-                description,
-                category ?? frontmatter.Metadata?.GetValueOrDefault("category"),
-                SkillTypes.SkillMd,
-                parsedDigest.Value,
-                sizeBytes,
-                ct,
-                routesToSubagent: routesToSubagent);
+            try
+            {
+                await _repository.CreateVersionAsync(
+                    skillId,
+                    version.Value,
+                    description,
+                    category ?? frontmatter.Metadata?.GetValueOrDefault("category"),
+                    SkillTypes.SkillMd,
+                    parsedDigest.Value,
+                    sizeBytes,
+                    ct,
+                    routesToSubagent: routesToSubagent);
+            }
+            catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == 1811 &&
+                ex.Message.Contains("plugin_name_conflict", StringComparison.Ordinal))
+            {
+                return new DuplicateVersion($"An active plugin owns the skill name '{name.Value}'.");
+            }
 
             await _repository.UpdateSkillTimestampAsync(skillId, ct);
 

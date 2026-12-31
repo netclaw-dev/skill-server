@@ -41,6 +41,7 @@ public sealed class NativeManifestGenerator
                         Self = Link("/manifest.json"),
                         Skills = Link("/skills/v1/index.json"),
                         SubAgents = Link("/subagents/v1/index.json"),
+                        Plugins = Link("/plugins/v1/index.json"),
                         SkillSearch = Link("/api/v1/skills"),
                         SubAgentSearch = Link("/api/v1/subagents")
                     }

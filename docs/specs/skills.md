@@ -115,7 +115,7 @@ The native manifest must reuse this object instead of inventing another skill in
 
 ## Resource Distribution
 
-SkillServer projects skills into two artifact shapes:
+SkillServer projects standalone skills into two artifact shapes. [Plugin skills](plugin-feeds.md) always use individual ZIP archives, even for a single file.
 
 - Skills with only `SKILL.md` publish as `type: "skill-md"`.
 - Skills with supporting files publish as `type: "archive"`.

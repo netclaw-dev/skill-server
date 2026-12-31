@@ -18,6 +18,10 @@ public sealed record RfcSkillIndex
 
     [JsonPropertyName("skills")]
     public required IReadOnlyList<RfcSkillEntry> Skills { get; init; }
+
+    [JsonPropertyName("pluginGroups")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RfcPluginGroup>? PluginGroups { get; init; }
 }
 
 /// <summary>
@@ -46,6 +50,18 @@ public sealed record RfcSkillEntry
     [JsonPropertyName("resources")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RfcResourceEntry>? Resources { get; init; }
+
+    [JsonPropertyName("pluginId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PluginId { get; init; }
+
+    [JsonPropertyName("generation")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Generation { get; init; }
+
+    [JsonPropertyName("pluginRevision")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PluginRevision { get; init; }
 }
 
 /// <summary>

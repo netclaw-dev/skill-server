@@ -22,7 +22,7 @@ using Xunit;
 
 namespace SkillServer.Integration.Tests;
 
-public sealed class PluginStagingTests : IDisposable
+public sealed partial class PluginStagingTests : IDisposable
 {
     private const string Route = "/api/v1/plugins/demo.tools/revisions";
     private const string Manifest = """{"name":"example","version":"preview A"}""";
@@ -37,6 +37,7 @@ public sealed class PluginStagingTests : IDisposable
         {
             builder.UseSetting("SkillServer:DataPath", path);
             builder.UseSetting("SkillServer:PluginBindings:demo.tools", name);
+            builder.UseSetting("SkillServer:PluginBindings:other", name);
         }
     }
 
@@ -83,7 +84,7 @@ public sealed class PluginStagingTests : IDisposable
         {
             using var client = server.CreateClient();
             Assert.Equal(0L, await Scalar("SELECT count(*) FROM plugin_revisions"));
-            var paths = new[] { "/.well-known/agent-skills/index.json", "/skills/v1/pages/all.json",
+            var paths = new[] { "/.well-known/agent-skills/index.json", "/plugins/v1/index.json", "/skills/v1/pages/all.json",
                 "/api/v1/skills", "/api/v1/skills/shared", "/api/v1/skills?q=draft", "/subagents/v1/pages/all.json" };
             var before = await Task.WhenAll(paths.Select(path => client.GetStringAsync(path, Token)));
             var result = await Submit(client, zip, 201);
@@ -116,6 +117,53 @@ public sealed class PluginStagingTests : IDisposable
             using var response = await reader.GetAsync(path, Token);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task PublishedMemberIsSharedByBothIndexesAndRemainsReadableAfterWithdrawal()
+    {
+        await using var server = new Server(_path);
+        using var http = server.CreateClient(new() { BaseAddress = new Uri("http://localhost:8080") });
+        using var client = new SkillServerClient(http);
+        var link = (await client.ResolveVersionAsync(Token)).Plugins;
+        Assert.Equal("/plugins/v1/index.json", link?.Href);
+        Assert.Empty((await client.GetNativePluginIndexAsync(link!, Token)).Plugins);
+        Assert.Null((await client.GetRfcIndexAsync(Token))!.PluginGroups);
+
+        using var admin = Operator(server);
+        var aliases = new Dictionary<string, string> { ["shared"] = "alias" };
+        var preview = await Preview(admin, Package(), aliases);
+        Assert.Equal(HttpStatusCode.OK, await Publish(admin, preview, aliases));
+        var revision = preview.Revision;
+        var plugin = Assert.Single((await client.GetNativePluginIndexAsync(Token))!.Plugins);
+        var member = Assert.Single(plugin.Skills, s => s.Name == "alias");
+        Assert.Equal(("demo.tools", 1L, revision), (plugin.PluginId, plugin.Generation, plugin.Revision));
+        Assert.Equal(("shared", "alias", "archive"), (member.OriginalName, member.Name, member.Type));
+        var index = (await client.GetRfcIndexAsync(Token))!;
+        Assert.Equal(["alias", "draft"], Assert.Single(index.PluginGroups!).Names);
+        var entry = Assert.Single(index.Skills, s => s.Name == "alias");
+        Assert.Equal((member.Name, member.Url, member.Digest), (entry.Name, entry.Url, entry.Digest));
+        Assert.Equal((plugin.PluginId, plugin.Generation, revision), (entry.PluginId, entry.Generation, entry.PluginRevision));
+
+        using var withdrawal = await admin.PostAsJsonAsync(Root + "withdraw", new { generation = 1 }, Token);
+        withdrawal.EnsureSuccessStatusCode();
+        using var output = new MemoryStream();
+        await client.DownloadNativePluginSkillAsync(member, output, Token);
+        var bytes = output.ToArray();
+        Assert.Equal("sha256:" + Hex(bytes), member.Digest);
+        using var archive = new ZipArchive(new MemoryStream(bytes));
+        using var markdown = new StreamReader(archive.GetEntry("SKILL.md")!.Open());
+        using var reference = new StreamReader(archive.GetEntry("references/notes.md")!.Open());
+        Assert.Contains("name: alias", await markdown.ReadToEndAsync(Token));
+        Assert.Equal("private notes", await reference.ReadToEndAsync(Token));
+        Assert.Equal(bytes, await http.GetByteArrayAsync(entry.Url, Token));
+        var withdrawn = Assert.Single((await client.GetNativePluginIndexAsync(Token))!.Plugins);
+        Assert.Equal(2, withdrawn.Generation);
+        Assert.Null(withdrawn.Revision);
+        Assert.Empty(withdrawn.Skills);
+        var after = (await client.GetRfcIndexAsync(Token))!;
+        Assert.Empty(after.Skills);
+        Assert.Empty(Assert.Single(after.PluginGroups!).Names);
     }
 
     [Fact]

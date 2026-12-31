@@ -13,9 +13,7 @@ public sealed record PluginSubmission
 {
     public PluginSubmission(string pluginId, string? commit = null)
     {
-        if (pluginId is not { Length: >= 1 and <= 64 } || pluginId[0] is '.' or '-' || pluginId[^1] is '.' or '-'
-            || pluginId.Contains("..", StringComparison.Ordinal) || pluginId.Contains("--", StringComparison.Ordinal)
-            || pluginId.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c is not ('.' or '-')))
+        if (!IsValidId(pluginId))
             throw new ArgumentException("Expected a registry ID of up to 64 lowercase letters or digits with internal dots or hyphens.", nameof(pluginId));
         if (commit != null && (commit.Length is < 7 or > 64 || !commit.All(char.IsAsciiHexDigit)))
             throw new ArgumentException("Expected a hexadecimal Git commit (7 to 64 characters).", nameof(commit));
@@ -26,6 +24,11 @@ public sealed record PluginSubmission
 
     public string PluginId { get; }
     public string? Commit { get; }
+
+    internal static bool IsValidId(string? id) =>
+        id is { Length: >= 1 and <= 64 } && id[0] is not ('.' or '-') && id[^1] is not ('.' or '-')
+        && !id.Contains("..", StringComparison.Ordinal) && !id.Contains("--", StringComparison.Ordinal)
+        && id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '.' or '-');
 }
 
 public sealed record PluginRevisionResponse

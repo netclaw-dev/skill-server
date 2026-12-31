@@ -33,7 +33,7 @@ public static class ServiceCollectionExtensions
             if (!string.IsNullOrEmpty(apiKey))
                 client.DefaultRequestHeaders.Authorization =
                     new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
-        });
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
         return services;
     }
@@ -45,7 +45,8 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         Action<HttpClient> configureClient)
     {
-        services.AddHttpClient<SkillServerClient>(configureClient);
+        services.AddHttpClient<SkillServerClient>(configureClient)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         return services;
     }
 }
