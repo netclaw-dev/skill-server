@@ -11,7 +11,7 @@ A self-hosted skill server for managing AI agent skills internally within organi
 - Version skills with full history
 - Integrate with NetClaw CLI and other AgentSkills.io-compatible agents
 
-The repository contains four components.
+The repository contains five components.
 
 | Component | Description | Install or build |
 |-----------|-------------|---------|
@@ -19,6 +19,7 @@ The repository contains four components.
 | **[skillserver CLI](src/Netclaw.SkillServer.Cli/README.md)** | Command-line tool for publishing and managing skills | `dotnet tool install -g Netclaw.SkillServer.Cli` |
 | **[Netclaw.SkillClient](src/Netclaw.SkillClient/README.md)** | Typed .NET client library | `dotnet add package Netclaw.SkillClient` |
 | **[Netclaw.AgentPlugins](src/Netclaw.AgentPlugins/README.md)** | Inspect a local plugin folder or ZIP in .NET | `dotnet pack src/Netclaw.AgentPlugins -c Release` |
+| **[SkillGuard.NET](src/SkillGuard.NET/README.md)** | Screen skills locally with the bundled ONNX model. See [benchmark results](src/SkillGuard.NET/README.md#what-the-benchmark-measured). | `dotnet build src/SkillGuard.NET -c Release` |
 
 ## Standards Support
 
@@ -130,7 +131,7 @@ Previously published URLs remain readable. Protect the registry itself before di
 
 ### SkillGuard upload scanning
 
-The server includes the [SkillGuard Fast model](src/SkillGuard.NET/README.md). When enabled, the server
+The server includes [SkillGuard.NET](src/SkillGuard.NET/README.md) and the SkillGuard Fast model. When enabled, the server
 verifies the bundled files at startup and scores new skill and sub-agent uploads locally, before writing
 a blob or creating a version. It considers a skill and its submitted resources together. No network access
 or Python installation is required. Restart after changing the setting.
