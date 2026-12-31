@@ -36,6 +36,33 @@ Alternatively, supply `SKILLSERVER_URL` and `SKILLSERVER_API_KEY` through a trus
 
 ## Commands
 
+### Install skills into a project
+
+Run the command from the project directory. In a Git checkout, the CLI uses the
+nearest repository root.
+
+```bash
+skillserver install https://example.com/.well-known/agent-skills/index.json
+skillserver install https://example.com/packs/team/ --agent claude-code
+```
+
+Pass an exact Cloudflare v0.2 index URL or a base URL with a trailing slash.
+For a base URL, the CLI appends `.well-known/agent-skills/index.json` once.
+Use HTTPS for the public feed and its artifacts on the same origin. For local
+development, the CLI also accepts loopback HTTP. The command reads no publisher
+credentials and follows no redirects.
+
+The default targets Codex at `.agents/skills` and Claude Code at `.claude/skills`.
+Repeat `--agent` to choose targets explicitly. The CLI validates the digest and
+the identity of each skill. It copies Markdown and regular companion files from
+ZIP or tar.gz archives. It refuses links, unsafe paths and agent extensions in
+archives. The CLI does not execute skill content during installation.
+
+One feed owns the install in each project. The CLI writes the exact index URL,
+agents, artifact digests, optional versions and file hashes to
+`.skillserver/feed.json`. Keep the receipt with the local install. If a target
+directory already exists, the command reports a conflict and leaves it intact.
+
 ### Plugin inspection and packaging
 
 ```bash
