@@ -70,6 +70,7 @@ public sealed class PluginManifestTests
     [InlineData(""" "name":"Bad_Name" """)]
     [InlineData(""" "name":"acme","version":null """)]
     [InlineData(""" "name":"acme","displayName":42 """)]
+    [InlineData(""" "name":"acme","description":"\ud800" """)]
     [InlineData(""" "name":"acme","author":{"team":"acme"} """)]
     [InlineData(""" "name":"acme","keywords":["ok",42] """)]
     [InlineData(""" "name":"acme","extensions":[] """)]

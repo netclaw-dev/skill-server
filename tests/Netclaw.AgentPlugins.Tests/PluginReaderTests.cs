@@ -65,6 +65,10 @@ public sealed class PluginReaderTests
     [InlineData("name: another\ndescription: Wrong name")]
     [InlineData("name: beta\nname: alpha\ndescription: Duplicate")]
     [InlineData("name: beta\ndescription: [not, scalar]")]
+    [InlineData("name: beta\ndescription: null")]
+    [InlineData("name: beta\ndescription: Null")]
+    [InlineData("name: beta\ndescription: NULL")]
+    [InlineData("name: beta\ndescription: ~")]
     [InlineData("name: beta\ndescription: OK\nmetadata: &a [*a]")]
     [InlineData("name: beta\ndescription: OK\nmetadata: !custom foo")]
     [InlineData("name: beta\ndescription: OK\nmetadata: [[[[[[[[[[[[[[]]]]]]]]]]]]]]")]
@@ -81,9 +85,30 @@ public sealed class PluginReaderTests
             f => Assert.Equal(PluginFileKind.Excluded, f.Kind));
     }
 
-    [Fact]
-    public void Duplicate_declared_names_are_ambiguous_even_when_folders_differ() =>
-        Assert.Throws<InvalidDataException>(() => Inspect((Codex, """{"name":"demo"}"""), (Alpha, Good), (Beta, Good)));
+    [Theory]
+    [InlineData("'null'", "null")]
+    [InlineData("\"~\"", "~")]
+    public void Quoted_descriptions_keep_their_literal_text(string yaml, string expected)
+    {
+        var package = Inspect(("plugin.json", Portable), (Alpha, Good.Replace("A useful skill", yaml)));
+        Assert.Equal(expected, Assert.Single(package.Skills).Description);
+    }
+
+    [Theory]
+    [InlineData(16384, true)]
+    [InlineData(16385, false)]
+    public void Front_matter_limit_counts_only_text_between_delimiters(int length, bool valid)
+    {
+        var header = "name: alpha\ndescription: A useful skill\n#".PadRight(length - 1, 'x') + "\n";
+        var package = Inspect(("plugin.json", Portable), (Alpha, $"---\n{header}---\nBody"));
+        Assert.Equal(valid, package.Skills.Count == 1);
+    }
+
+    [Theory]
+    [InlineData("plugin.json", Portable)]
+    [InlineData(Codex, "{\"name\":\"demo\"}")]
+    public void Duplicate_declared_names_are_ambiguous_even_when_folders_differ(string path, string manifest) =>
+        Assert.Throws<InvalidDataException>(() => Inspect((path, manifest), (Alpha, Good), (Beta, Good)));
 
     [Theory]
     [InlineData("../outside")]

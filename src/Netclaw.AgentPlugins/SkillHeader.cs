@@ -33,7 +33,7 @@ internal sealed record SkillHeader(string Name, string Description, bool HasBeha
         while (cursor - start <= MaxHeaderChars)
         {
             var length = text[cursor..].IndexOf('\n');
-            if (length < 0 || cursor + length - start > MaxHeaderChars)
+            if (length < 0)
                 return null;
             if (text.Slice(cursor, length).TrimEnd().SequenceEqual("---"))
             {
@@ -96,6 +96,8 @@ internal sealed record SkillHeader(string Name, string Description, bool HasBeha
         if (parser.TryConsume<Scalar>(out var value))
         {
             Check(value, depth);
+            if (value.Style == ScalarStyle.Plain && value.Value is "~" or "null" or "Null" or "NULL")
+                return null;
             return value.Value;
         }
         if (parser.TryConsume<SequenceStart>(out var sequence))
