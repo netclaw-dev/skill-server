@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Netclaw.SkillServer.Cli.Tests;
 
-public sealed class ProgramDispatchTests : IDisposable
+public sealed partial class ProgramDispatchTests : IDisposable
 {
     private readonly string _tempDir;
 
@@ -155,7 +155,7 @@ public sealed class ProgramDispatchTests : IDisposable
         Assert.Contains("Authentication required", result.StdErr);
     }
 
-    private static async Task<CliResult> RunCliAsync(string[] args, CancellationToken ct)
+    private async Task<CliResult> RunCliAsync(string[] args, CancellationToken ct, string? url = null, string? key = null)
     {
         var dllPath = typeof(LintCommand).Assembly.Location;
         var psi = new ProcessStartInfo("dotnet")
@@ -172,8 +172,10 @@ public sealed class ProgramDispatchTests : IDisposable
 
         // Isolate from the host environment: a developer or CI runner with these
         // variables set must not mask the bug this test guards against.
-        psi.Environment.Remove("SKILLSERVER_URL");
-        psi.Environment.Remove("SKILLSERVER_API_KEY");
+        psi.Environment["HOME"] = _tempDir;
+        psi.Environment["USERPROFILE"] = _tempDir;
+        psi.Environment["SKILLSERVER_URL"] = url;
+        psi.Environment["SKILLSERVER_API_KEY"] = key;
 
         using var proc = Process.Start(psi)
             ?? throw new InvalidOperationException("Failed to start CLI process");

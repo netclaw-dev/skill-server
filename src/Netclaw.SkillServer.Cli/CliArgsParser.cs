@@ -21,6 +21,8 @@ internal sealed class ParsedArgs
     public bool DryRun { get; init; }
     public bool Yes { get; init; }
     public string? VersionOverride { get; init; }
+    public string? Commit { get; init; }
+    public bool UnknownOption { get; init; }
     public string? Search { get; init; }
     public int? Skip { get; init; }
     public int? Take { get; init; }
@@ -41,36 +43,21 @@ internal static class CliArgsParser
         int? skip = null, take = null;
         bool verbose = false, help = false, version = false, force = false, yes = false;
 
+        string? commit = null;
+        var unknownOption = false;
         var command = "";
         var subCommand = "";
-        var commandParsed = false;
 
         for (var i = 0; i < args.Length; i++)
         {
             var arg = args[i];
 
-            if (!commandParsed && !arg.StartsWith('-'))
+            if (command == "" && !arg.StartsWith('-'))
             {
-                if (command == "")
-                {
-                    command = arg.ToLowerInvariant();
-
-                    if (command is "api-key" or "config" or "publish-all")
-                    {
-                        if (command is "api-key" or "config" && i + 1 < args.Length && !args[i + 1].StartsWith('-'))
-                        {
-                            subCommand = args[++i].ToLowerInvariant();
-                        }
-
-                        commandParsed = true;
-                    }
-                    else
-                    {
-                        commandParsed = true;
-                    }
-
-                    continue;
-                }
+                command = arg.ToLowerInvariant();
+                if (command is "api-key" or "config" or "plugin" && i + 1 < args.Length && !args[i + 1].StartsWith('-'))
+                    subCommand = args[++i].ToLowerInvariant();
+                continue;
             }
 
             switch (arg)
@@ -95,6 +82,11 @@ internal static class CliArgsParser
                     break;
                 case "--version" when i + 1 < args.Length:
                     versionOverride = args[++i];
+                    break;
+                case "--commit" when command == "plugin" && i + 1 < args.Length && commit is null:
+                    commit = args[++i];
+                    break;
+                case "--dry-run":
                     break;
                 case "--search" when i + 1 < args.Length:
                     search = args[++i];
@@ -127,7 +119,9 @@ internal static class CliArgsParser
                     version = true;
                     break;
                 default:
-                    if (!arg.StartsWith('-'))
+                    if (arg.StartsWith('-'))
+                        unknownOption = true;
+                    else
                     {
                         if (command == "config" && subCommand == "set")
                         {
@@ -161,6 +155,8 @@ internal static class CliArgsParser
             DryRun = args.Contains("--dry-run"),
             Yes = yes,
             VersionOverride = versionOverride,
+            Commit = commit,
+            UnknownOption = unknownOption,
             Search = search,
             Skip = skip,
             Take = take,
