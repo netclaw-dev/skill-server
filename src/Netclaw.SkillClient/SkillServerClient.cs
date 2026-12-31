@@ -66,6 +66,23 @@ public sealed partial class SkillServerClient : IDisposable
     }
 
     /// <summary>
+    /// Reads an explicit Cloudflare v0.2 index on the configured origin.
+    /// </summary>
+    public async Task<RfcSkillIndex> GetRfcIndexAtAsync(Uri indexUrl, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(indexUrl);
+        if (!indexUrl.IsAbsoluteUri)
+            throw new ArgumentException("Expected an absolute index URL.", nameof(indexUrl));
+
+        var index = await ReadFeedAsync(indexUrl.AbsoluteUri, SkillServerClientJsonContext.Default.RfcSkillIndex, ct);
+        if (index is not { Schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json", Skills: not null })
+            throw new InvalidDataException("Expected a Cloudflare v0.2 skill index.");
+
+        ValidatePluginGroups(index);
+        return index;
+    }
+
+    /// <summary>
     /// Lists all skills with optional pagination.
     /// </summary>
     public async Task<IReadOnlyList<SkillSummary>> ListSkillsAsync(

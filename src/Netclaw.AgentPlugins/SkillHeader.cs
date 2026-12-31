@@ -14,6 +14,11 @@ internal sealed record SkillHeader(string Name, string Description, bool? UserIn
 {
     private const int MaxHeaderChars = 16 * 1024;
 
+    public static bool IsValidName(string? name) =>
+        name is { Length: > 0 and <= 64 } && name[0] != '-' && name[^1] != '-' &&
+        !name.Contains("--", StringComparison.Ordinal) &&
+        name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
+
     public static bool IsMarkdown(byte[] bytes) =>
         bytes.Length != 0 && !bytes.AsSpan().Contains((byte)0) && Utf8.IsValid(bytes);
 
@@ -66,9 +71,7 @@ internal sealed record SkillHeader(string Name, string Description, bool? UserIn
         parser.Consume<StreamEnd>();
         var name = fields.GetValueOrDefault("name")?.Value;
         var description = fields.GetValueOrDefault("description")?.Value;
-        if (name is not { Length: > 0 and <= 64 } || name[0] == '-' || name[^1] == '-' ||
-            name.Contains("--", StringComparison.Ordinal) ||
-            name.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c != '-') ||
+        if (name is null || !IsValidName(name) ||
             string.IsNullOrWhiteSpace(description) || description.Length > 1024)
             return null;
 

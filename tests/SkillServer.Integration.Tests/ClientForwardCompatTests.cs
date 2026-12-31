@@ -44,6 +44,26 @@ public sealed class ClientForwardCompatTests
     }
 
     [Fact]
+    public async Task Reads_explicit_index_and_rejects_other_origins_or_schema_versions()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var handler = new CannedJsonHandler("""
+            {"$schema":"https://schemas.agentskills.io/discovery/0.2.0/schema.json","skills":[]}
+            """);
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://registry.test/") };
+        using var client = new SkillServerClient(http);
+
+        Assert.Empty((await client.GetRfcIndexAtAsync(new("https://registry.test/packs/demo/index.json"), ct)).Skills);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            client.GetRfcIndexAtAsync(new("https://elsewhere.test/index.json"), ct));
+        Assert.Equal(1, handler.Requests);
+
+        using var legacy = CreateClient("""{"skills":[]}""");
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            legacy.GetRfcIndexAtAsync(new("http://localhost/index.json"), ct));
+    }
+
+    [Fact]
     public async Task GetManifest_WithUnknownLinkAndTopLevelField_IsTolerated()
     {
         const string json = """
