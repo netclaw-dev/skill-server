@@ -22,7 +22,10 @@ public sealed partial class SkillServerClient : IDisposable
 
     public SkillServerClient(string serverUrl, string? apiKey = null)
     {
-        _httpClient = new HttpClient { BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/") };
+        _httpClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/")
+        };
         _ownsHttpClient = true;
         _apiBase = "api/v1";
         if (!string.IsNullOrEmpty(apiKey))
@@ -34,6 +37,7 @@ public sealed partial class SkillServerClient : IDisposable
         };
     }
 
+    /// <summary>Supply a trusted BaseAddress and a handler with automatic redirects disabled.</summary>
     public SkillServerClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
@@ -52,10 +56,13 @@ public sealed partial class SkillServerClient : IDisposable
     /// </summary>
     public async Task<RfcSkillIndex?> GetRfcIndexAsync(CancellationToken ct = default)
     {
-        return await _httpClient.GetFromJsonAsync(
+        var index = await ReadFeedAsync(
             ".well-known/agent-skills/index.json",
             SkillServerClientJsonContext.Default.RfcSkillIndex,
             ct);
+        if (index is not null)
+            ValidatePluginGroups(index);
+        return index;
     }
 
     /// <summary>

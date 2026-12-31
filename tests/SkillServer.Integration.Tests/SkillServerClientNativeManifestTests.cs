@@ -132,5 +132,6 @@ public sealed class SkillServerClientNativeManifestTests
             "sha256:0000000000000000000000000000000000000000000000000000000000000000",
             badDigestDestination,
             ct));
+        Assert.Equal(0, badDigestDestination.Length);
     }
 }

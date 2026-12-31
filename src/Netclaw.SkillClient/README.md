@@ -53,9 +53,9 @@ foreach (var skill in index.Skills)
 Use the native manifest when you need SkillServer-specific version history, resourceful skill artifacts, or sub-agent definitions.
 
 ```csharp
-var manifest = await client.GetManifestAsync();
+var links = await client.ResolveVersionAsync();
 
-var skillIndex = await client.GetNativeSkillIndexAsync(manifest.Links.Skills);
+var skillIndex = await client.GetNativeSkillIndexAsync(links.Skills);
 var skillPage = await client.GetNativeSkillPageAsync(skillIndex.Pages[0]);
 var skill = await client.GetNativeSkillIdentityAsync(skillPage.Items[0]);
 var skillVersion = await client.GetNativeSkillVersionAsync(skill.Versions[0]);
@@ -68,7 +68,7 @@ await client.DownloadNativeSkillArtifactAsync(skillVersion.Artifact, staging);
 Sub-agents are native resources and do not appear in the RFC skill feed.
 
 ```csharp
-var subAgentIndex = await client.GetNativeSubAgentIndexAsync(manifest.Links.SubAgents);
+var subAgentIndex = await client.GetNativeSubAgentIndexAsync(links.SubAgents);
 var subAgentPage = await client.GetNativeSubAgentPageAsync(subAgentIndex.Pages[0]);
 var subAgent = await client.GetNativeSubAgentIdentityAsync(subAgentPage.Items[0]);
 var subAgentVersion = await client.GetNativeSubAgentVersionAsync(subAgent.Versions[0]);
@@ -79,6 +79,12 @@ await client.DownloadNativeSubAgentArtifactAsync(subAgentVersion, staging);
 ```
 
 The download helpers verify SHA-256 digests before returning. They write to caller-provided streams, so your sync code chooses the staging path, final destination, and install policy.
+
+## Published plugin skills
+
+`GetNativePluginIndexAsync()` follows the optional plugin link and returns null for an older server. Use `DownloadNativePluginSkillAsync(member, destination)` for each skill in the selected plugin. The SDK verifies the ZIP before writing it. When supplying your own `HttpClient`, configure the registry's origin as its base address and disable automatic redirects.
+
+The RFC index exposes the same members and a `PluginGroups` inventory. Choose one view for downloads. Recheck the generation before activating a group. Keep the last complete installation if a read fails or group metadata is absent. Only an explicit withdrawal clears a group. See [plugin feeds](https://github.com/netclaw-dev/skill-server/blob/dev/docs/specs/plugin-feeds.md) for examples.
 
 ## Listing and Browsing Skills
 

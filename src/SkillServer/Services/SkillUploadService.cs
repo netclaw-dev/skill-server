@@ -5,6 +5,7 @@
 // -----------------------------------------------------------------------
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
 using SkillServer.Data;
 using SkillServer.Models;
 using YamlDotNet.Core;
@@ -93,6 +94,9 @@ public sealed partial class SkillUploadService
             routesToSubagent = subagentName.Value.Value;
         }
 
+        if (await _repository.IsPluginMemberAsync(name, ct))
+            return new DuplicateVersion($"An active plugin owns the skill name '{name.Value}'.");
+
         var skill = await _repository.GetSkillByNameAsync(name.Value, ct);
         if (skill is not null && await _repository.GetVersionAsync(skill.Id, version.Value, ct) is not null)
             return new DuplicateVersion($"Version {version.Value} already exists for skill {name.Value}.");
@@ -111,16 +115,24 @@ public sealed partial class SkillUploadService
 
             // Create version
             var parsedDigest = Sha256Digest.Create(digest);
-            await _repository.CreateVersionAsync(
-                skillId,
-                version.Value,
-                description,
-                category ?? frontmatter.Metadata?.GetValueOrDefault("category"),
-                SkillTypes.SkillMd,
-                parsedDigest.Value,
-                sizeBytes,
-                ct,
-                routesToSubagent: routesToSubagent);
+            try
+            {
+                await _repository.CreateVersionAsync(
+                    skillId,
+                    version.Value,
+                    description,
+                    category ?? frontmatter.Metadata?.GetValueOrDefault("category"),
+                    SkillTypes.SkillMd,
+                    parsedDigest.Value,
+                    sizeBytes,
+                    ct,
+                    routesToSubagent: routesToSubagent);
+            }
+            catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == 1811 &&
+                ex.Message.Contains("plugin_name_conflict", StringComparison.Ordinal))
+            {
+                return new DuplicateVersion($"An active plugin owns the skill name '{name.Value}'.");
+            }
 
             await _repository.UpdateSkillTimestampAsync(skillId, ct);
 

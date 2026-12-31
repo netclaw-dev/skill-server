@@ -40,6 +40,7 @@ namespace SkillServer.Models;
 [JsonSerializable(typeof(IReadOnlyList<CheckUpdateResponseItem>))]
 [JsonSerializable(typeof(HealthResponse))]
 [JsonSerializable(typeof(NativeRootManifest))]
+[JsonSerializable(typeof(NativePluginIndex))]
 [JsonSerializable(typeof(NativeVersionLinks))]
 [JsonSerializable(typeof(NativeSkillCollectionIndex))]
 [JsonSerializable(typeof(NativeSkillCollectionPage))]

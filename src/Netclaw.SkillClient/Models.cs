@@ -16,7 +16,12 @@ public sealed record RfcSkillIndex
     public string Schema { get; init; } = "";
 
     [JsonPropertyName("skills")]
+    [JsonRequired]
     public IReadOnlyList<RfcSkillEntry> Skills { get; init; } = [];
+
+    [JsonPropertyName("pluginGroups")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RfcPluginGroup>? PluginGroups { get; init; }
 }
 
 /// <summary>
@@ -44,6 +49,18 @@ public sealed record RfcSkillEntry
 
     [JsonPropertyName("resources")]
     public IReadOnlyList<RfcResourceEntry>? Resources { get; init; }
+
+    [JsonPropertyName("pluginId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PluginId { get; init; }
+
+    [JsonPropertyName("generation")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Generation { get; init; }
+
+    [JsonPropertyName("pluginRevision")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PluginRevision { get; init; }
 }
 
 /// <summary>
@@ -240,6 +257,7 @@ public sealed record ErrorResponse
 /// </summary>
 [JsonSerializable(typeof(RfcSkillIndex))]
 [JsonSerializable(typeof(NativeRootManifest))]
+[JsonSerializable(typeof(NativePluginIndex))]
 [JsonSerializable(typeof(NativeSkillCollectionIndex))]
 [JsonSerializable(typeof(NativeSkillCollectionPage))]
 [JsonSerializable(typeof(NativeSkillIdentityIndex))]

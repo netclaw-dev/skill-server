@@ -19,6 +19,7 @@ internal static class PluginEndpoints
         var bindings = PluginBinding.Load(app.Configuration);
         // Do not enable staging through the legacy open-mode key creation endpoint.
         var configured = bindings.Count == 0 || await app.Services.GetRequiredService<ApiKeyRepository>().AnyKeysExistAsync();
+        app.MapPluginManagement(configured, bindings);
 
         app.MapPost("/api/v1/plugins/{pluginId}/revisions", async (
             string pluginId, HttpContext context, PluginRevisionRepository repository, CancellationToken ct) =>

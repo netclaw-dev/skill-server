@@ -173,6 +173,19 @@ public readonly record struct ResourcePath
         return true;
     }
 
+    // Plugin ZIPs permit Markdown companions beside SKILL.md. The standalone upload API
+    // still reserves bare file names and cannot use this internal factory.
+    internal static ResourcePath PluginReference(string value)
+    {
+        if (TryCreate(value, out var path))
+            return path.Value;
+        if (value.Length <= 3 || !value.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase) ||
+            value.IndexOfAny(['/', '\\', ':', '\0']) >= 0 || value.Any(char.IsControl))
+            throw new InvalidDataException($"Invalid plugin reference '{value}'.");
+        return new ResourcePath(value);
+    }
+
     public static ResourcePath Create(string value)
     {
         if (!TryCreate(value, out var result))

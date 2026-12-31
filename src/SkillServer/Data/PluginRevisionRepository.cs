@@ -20,7 +20,7 @@ internal partial class PluginReportContext : JsonSerializerContext;
 
 internal sealed class PluginRevisionRepository(DatabaseInitializer database)
 {
-    private const int PolicyVersion = 1;
+    internal const int PolicyVersion = 1;
 
     public async Task<StageResult> StageAsync(PluginBinding binding, byte[] archive, PluginOrigin origin, CancellationToken ct)
     {

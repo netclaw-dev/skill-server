@@ -44,6 +44,7 @@ The manifest tree uses versioned path prefixes for collection and page navigatio
 
 ```text
 /manifest.json
+/plugins/v1/index.json
 /skills/v1/index.json
 /skills/v1/pages/all.json
 /skills/v1/{skillName}/index.json
@@ -69,6 +70,7 @@ Clients must follow returned `href` values. The path structure is readable and s
       "self": { "href": "/manifest.json" },
       "skills": { "href": "/skills/v1/index.json" },
       "subagents": { "href": "/subagents/v1/index.json" },
+      "plugins": { "href": "/plugins/v1/index.json" },
       "skillSearch": { "href": "/api/v1/skills" },
       "subagentSearch": { "href": "/api/v1/subagents" }
     }
@@ -79,6 +81,8 @@ Clients must follow returned `href` values. The path structure is readable and s
 The `apiVersion` field indicates the currently recommended version. The `versions` object contains all available versions, keyed by version tag. When v2 ships, a `"v2": { ... }` entry is added.
 
 The RFC feed (`/.well-known/agent-skills/index.json`) is a separate standard and is not included in the manifest.
+
+The optional [plugin index](plugin-feeds.md) returns a complete inventory in one response. Use its generation and withdrawal rules for plugin skills. The native skills collection continues to list standalone skills.
 
 ## Collection Index
 

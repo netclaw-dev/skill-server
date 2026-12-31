@@ -21,6 +21,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.TypeInfoResolverChain.Insert(0, SkillServerJsonContext.Default);
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, PluginAdminContext.Default);
 });
 
 // Add OpenAPI
@@ -31,6 +32,9 @@ builder.Services.AddSingleton<DatabaseInitializer>();
 builder.Services.AddSingleton<BlobStorage>();
 builder.Services.AddSingleton<SkillRepository>();
 builder.Services.AddSingleton<PluginRevisionRepository>();
+builder.Services.AddSingleton<PluginProjection>();
+builder.Services.AddSingleton<PluginPublication>();
+builder.Services.AddSingleton<IPluginAutoPublisher>(sp => sp.GetRequiredService<PluginPublication>());
 builder.Services.AddSingleton<SubAgentRepository>();
 builder.Services.AddSingleton<ApiKeyRepository>();
 builder.Services.AddSingleton<IndexGenerator>();
@@ -75,6 +79,7 @@ if (app.Environment.IsDevelopment())
 
 // Map API endpoints (must be before fallback and static files)
 app.MapSkillServerEndpoints();
+app.MapPluginFeed();
 await app.MapPluginStagingAsync();
 
 app.UseDefaultFiles();
