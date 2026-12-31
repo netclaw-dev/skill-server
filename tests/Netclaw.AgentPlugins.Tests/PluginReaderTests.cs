@@ -25,7 +25,7 @@ public sealed class PluginReaderTests
         var input = new Dictionary<string, string>
         {
             [Codex] = """{"name":"example","version":"preview.one"}""",
-            [Alpha] = "---\r\ndescription: \"Use this: first\"\r\nmetadata: {version: '1'}\r\ntags: [one, two]\r\nname: alpha\r\n---\r\nBody",
+            [Alpha] = "---\r\ndescription: \"Use this: first\"\r\nmetadata: {version: '1'}\r\ntags: [one, two]\r\nuser-invocable: false\r\nname: alpha\r\n---\r\nBody",
             ["skills/alpha/guide.md"] = "Keep these bytes.\r\n",
             ["skills/alpha/references/example.md"] = "# Example",
         };
@@ -43,6 +43,8 @@ public sealed class PluginReaderTests
         Assert.Equal("Use this: first", Assert.Single(zip.Skills).Description);
         Assert.Equal(2, zip.Files.Count(f => f.Kind == PluginFileKind.Reference));
         Assert.False(zip.RequiresReview);
+        Assert.Empty(zip.Diagnostics);
+        Assert.False(Assert.Single(zip.Skills).UserInvocable);
         foreach (var file in zip.Files)
             Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input[file.Path]))), file.Sha256);
     }
@@ -58,7 +60,57 @@ public sealed class PluginReaderTests
         Assert.Equal("Two lines.", skill.Description);
         Assert.Equal(3, plugin.Files.Count(f => f.Kind == PluginFileKind.Excluded));
         Assert.True(plugin.RequiresReview);
-        Assert.Contains(plugin.Diagnostics, d => d.Path == Alpha && d.Kind == PluginDiagnosticKind.Review);
+        Assert.False(skill.UserInvocable);
+        var reviews = plugin.Diagnostics.Where(d => d.Path == Alpha).ToArray();
+        Assert.Equal(2, reviews.Length);
+        Assert.All(reviews, d => Assert.Equal(PluginDiagnosticKind.Review, d.Kind));
+        Assert.Contains(reviews, d => d.Category == PluginDiagnosticCategory.Compatibility);
+        Assert.Contains(reviews, d => d.Category == PluginDiagnosticCategory.Permission);
+    }
+
+    [Theory]
+    [InlineData("user-invocable: true", true)]
+    [InlineData("user-invocable: false", false)]
+    [InlineData("metadata: {user-invocable: false}", null)]
+    public void Visibility_is_reported_as_metadata_without_triggering_review(string fields, bool? expected)
+    {
+        var plugin = WithSettings(fields);
+        Assert.Equal(expected, Assert.Single(plugin.Skills).UserInvocable);
+        Assert.False(plugin.RequiresReview);
+    }
+
+    [Theory]
+    [InlineData("invocable: false", PluginDiagnosticCategory.Compatibility)]
+    [InlineData("user-invocable: secret", PluginDiagnosticCategory.Compatibility)]
+    [InlineData("user-invocable: 'false'", PluginDiagnosticCategory.Compatibility)]
+    [InlineData("user-invocable: null", PluginDiagnosticCategory.Compatibility)]
+    [InlineData("allowed-tools: [secret]", PluginDiagnosticCategory.Permission)]
+    [InlineData("hooks: {PreToolUse: secret}", PluginDiagnosticCategory.Behavior)]
+    [InlineData("metadata: {subagent: secret}", PluginDiagnosticCategory.Behavior)]
+    [InlineData("disable-model-invocation: true", PluginDiagnosticCategory.Behavior)]
+    public void Review_identifies_the_setting_without_echoing_its_value(string fields, PluginDiagnosticCategory category)
+    {
+        var plugin = WithSettings(fields);
+        Assert.Null(Assert.Single(plugin.Skills).UserInvocable);
+        Assert.True(plugin.RequiresReview);
+        var diagnostic = Assert.Single(plugin.Diagnostics);
+        Assert.Equal(PluginDiagnosticKind.Review, diagnostic.Kind);
+        Assert.Equal(category, diagnostic.Category);
+        Assert.DoesNotContain("secret", diagnostic.Message);
+    }
+
+    [Fact]
+    public void A_permission_cannot_be_hidden_by_another_setting()
+    {
+        var plugin = WithSettings("model: secret\nuser-invocable: false\nallowed-tools: secret");
+        Assert.True(plugin.RequiresReview);
+        Assert.Contains(plugin.Diagnostics, d => d.Category == PluginDiagnosticCategory.Permission);
+        Assert.Contains(plugin.Diagnostics, d => d.Category == PluginDiagnosticCategory.Behavior);
+    }
+
+    private static PluginInspection WithSettings(string fields)
+    {
+        return Inspect((Codex, """{"name":"demo"}"""), (Alpha, Good.Replace("name: alpha", $"name: alpha\n{fields}")));
     }
 
     [Theory]

@@ -11,12 +11,22 @@ public enum PluginFileKind { Excluded, Manifest, Skill, Reference }
 
 public enum PluginDiagnosticKind { Review, InvalidSkill }
 
+/// <summary>The subject of a finding, independent of whether a skill was retained.</summary>
+public enum PluginDiagnosticCategory { General, Compatibility, Permission, Behavior }
+
 /// <summary>One input file. The digest covers its original bytes, including front matter.</summary>
 public sealed record PluginFile(string Path, PluginFileKind Kind, int Size, string Sha256);
 
-public sealed record PluginSkill(string Name, string Description, string Path);
+public sealed record PluginSkill(string Name, string Description, string Path)
+{
+    /// <summary>The explicit user-invocable setting, or null if missing or malformed.</summary>
+    public bool? UserInvocable { get; init; }
+}
 
-public sealed record PluginDiagnostic(PluginDiagnosticKind Kind, string Path, string Message);
+public sealed record PluginDiagnostic(PluginDiagnosticKind Kind, string Path, string Message)
+{
+    public PluginDiagnosticCategory Category { get; init; }
+}
 
 /// <summary>
 /// Inventory of one package. An incomplete inventory is useful for review.

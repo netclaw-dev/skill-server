@@ -68,18 +68,20 @@ public static class PluginReader
             groups.Add(folder, valid);
             if (header is null || !valid)
             {
-                diagnostics.Add(new(PluginDiagnosticKind.InvalidSkill, path, mismatch
-                    ? "Portable skill name must match its directory."
-                    : "Invalid skill name, description, front matter or Markdown body."));
+                diagnostics.Add(mismatch
+                    ? new(PluginDiagnosticKind.InvalidSkill, path, "Portable skill name must match its directory.")
+                        { Category = PluginDiagnosticCategory.Compatibility }
+                    : new(PluginDiagnosticKind.InvalidSkill, path, "Invalid skill name, description, front matter or Markdown body."));
                 continue;
             }
 
             if (mismatch)
-                diagnostics.Add(new(PluginDiagnosticKind.Review, path, "Codex skill uses a different name from its directory."));
-            if (header.HasBehaviorSettings)
-                diagnostics.Add(new(PluginDiagnosticKind.Review, path, "Review skill behavior and tool settings before publication."));
+                diagnostics.Add(new(PluginDiagnosticKind.Review, path, "Codex skill uses a different name from its directory.")
+                    { Category = PluginDiagnosticCategory.Compatibility });
+            foreach (var field in header.ReviewFields.Order(StringComparer.Ordinal))
+                diagnostics.Add(ReviewSetting(path, field));
 
-            skills.Add(new PluginSkill(header.Name, header.Description, path));
+            skills.Add(new PluginSkill(header.Name, header.Description, path) { UserInvocable = header.UserInvocable });
         }
 
         foreach (var path in paths)
@@ -94,6 +96,18 @@ public static class PluginReader
             diagnostics.Add(new(PluginDiagnosticKind.Review, manifest.Path, "The plugin has no usable skills."));
 
         return new PluginInspection(manifest, skills, inventory, diagnostics);
+    }
+
+    private static PluginDiagnostic ReviewSetting(string path, string field)
+    {
+        var (category, message) = field switch
+        {
+            "allowed-tools" => (PluginDiagnosticCategory.Permission, "Review the tools pre-approved by 'allowed-tools'."),
+            "invocable" => (PluginDiagnosticCategory.Compatibility, "Unrecognized 'invocable' field. Claude Code uses 'user-invocable'."),
+            "user-invocable" => (PluginDiagnosticCategory.Compatibility, "Expected an unquoted true or false for 'user-invocable'."),
+            _ => (PluginDiagnosticCategory.Behavior, $"Review the '{field}' setting before publication.")
+        };
+        return new PluginDiagnostic(PluginDiagnosticKind.Review, path, message) { Category = category };
     }
 
     private static PluginFileKind Classify(string path, byte[] bytes, Dictionary<string, bool> groups)
