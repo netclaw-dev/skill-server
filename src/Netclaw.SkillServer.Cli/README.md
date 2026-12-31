@@ -32,21 +32,7 @@ Configure your server URL and API key:
 skillserver config init
 ```
 
-Or set individually:
-
-```bash
-skillserver config set server-url https://skills.example.com
-skillserver config set api-key sk-your-key
-```
-
-For CI/CD, use environment variables:
-
-```bash
-export SKILLSERVER_URL=https://skills.example.com
-export SKILLSERVER_API_KEY=sk-your-key
-```
-
-Priority: CLI flags > environment variables > config file (`~/.skillserver/config.json`).
+Alternatively, supply `SKILLSERVER_URL` and `SKILLSERVER_API_KEY` through a trusted environment. Environment values override `~/.skillserver/config.json`. Commands outside the plugin group also accept command-line overrides with the highest priority. Keep credentials out of command lines.
 
 ## Commands
 
@@ -59,6 +45,20 @@ skillserver plugin inspect ./candidate.zip
 ```
 
 These commands run offline. Choose a new ZIP path outside the plugin directory. The CLI uses the same deterministic writer as the `Netclaw.AgentPlugins` library. See the [plugin guide](https://github.com/netclaw-dev/skill-server/blob/dev/docs/plugin-cli.md) for exclusions, checks and submission for review.
+
+### Plugin administration
+
+Use a registered operator key for all server operations, including reads. Plugin commands reject URL and key overrides. Submit a ZIP or have Skill Server check a public GitHub source.
+
+```bash
+skillserver plugin submit dotnet-skills ./candidate.zip
+skillserver plugin subscribe dotnet-skills team/tools --branch main --path plugins/dotnet
+skillserver plugin sync dotnet-skills
+skillserver plugin status
+skillserver plugin list dotnet-skills
+```
+
+Save `plugin preview <plugin-id> <sha256:digest> --output json` to a private file. Review the changes and warnings before using `plugin publish <plugin-id> <reviewed-preview.json>`. See the [operator guide](https://github.com/netclaw-dev/skill-server/blob/dev/docs/plugin-cli.md#review-one-exact-revision) for aliases, conflicts and rollback. Run `skillserver plugin --help` for all commands.
 
 ### Publishing
 

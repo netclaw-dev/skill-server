@@ -52,13 +52,31 @@ internal sealed class PluginReport
     }
 }
 
-internal static class PluginCommand
+internal static partial class PluginCommand
 {
     private const string Usage = """
         skillserver plugin inspect <directory|zip> [--output text|json]
         skillserver plugin package <directory> <new.zip> [--output text|json]
         skillserver plugin submit <plugin-id> <directory|zip> [--commit <hex>] [--dry-run] [--output text|json]
         Submit stages one revision for review using the configured URL and API key. No publication.
+
+        skillserver plugin list <plugin-id>
+        skillserver plugin preview <plugin-id> <sha256:digest> [--alias <original=name> ... | --clear-aliases]
+        skillserver plugin publish <plugin-id> <reviewed-preview.json>
+        skillserver plugin decline <plugin-id> <sha256:digest> --generation <n>
+        skillserver plugin rollback|withdraw <plugin-id> --generation <n>
+        skillserver plugin history <plugin-id>
+        Save preview --output json to a private file and review it before publishing.
+        Omit aliases to keep the current mapping. Rollback pauses automatic publication.
+
+        skillserver plugin subscribe <plugin-id> <owner/repo> (--branch <ref> | --tag <ref> | --commit <full-hex>)
+            [--path <relative-directory>] [--interval-minutes <n>] [--auto-publish]
+        skillserver plugin status
+        skillserver plugin sync|disable|resume <plugin-id>
+        Checks and publication default to manual. Disable stops checks. Resume lifts the publication pause.
+
+        Use --output text|json. All server operations require a registered operator key.
+        Set SKILLSERVER_URL and SKILLSERVER_API_KEY through trusted configuration only.
         """;
 
     public static async Task<int> ExecuteAsync(ParsedArgs args)
@@ -69,20 +87,17 @@ internal static class PluginCommand
             return 0;
         }
 
+        if (args.SubCommand is not ("inspect" or "package" or "submit" or ""))
+            return await AdministerAsync(args);
+
         var report = new PluginReport();
         try
         {
             var submit = args.SubCommand == "submit";
             var package = args.SubCommand == "package";
-            if ((!submit && !package && args.SubCommand != "inspect")
-                || args.Positional.Count != (package || submit ? 2 : 1)
-                || args.UnknownOption || args.OutputFormat is not (null or "json" or "text")
-                || args.Force || args.Yes || args.VersionOverride != null || args.Search != null
-                || args.Label != null || args.ExpiresAt != null || args.Skip != null || args.Take != null
-                || (!submit && args.Commit != null))
+            if (args.SubCommand == "" || args.Positional.Count != (package || submit ? 2 : 1))
                 throw new InvalidDataException(Usage);
-            if (args.ServerUrl != null || args.ApiKey != null)
-                throw new InvalidDataException("Use trusted configuration for the plugin destination and credentials. Command-line overrides are disabled.");
+            ValidateOptions(args);
 
             var source = args.Positional[submit ? 1 : 0];
             var directory = Directory.Exists(source);
@@ -143,6 +158,17 @@ internal static class PluginCommand
         return report.Errors.Count == 0 ? 0 : 1;
     }
 
+    private static void ValidateOptions(ParsedArgs args)
+    {
+        if (args.UnknownOption || args.OutputFormat is not (null or "json" or "text")
+            || args.Force || args.Yes || args.VersionOverride != null || args.Search != null
+            || args.Label != null || args.ExpiresAt != null || args.Skip != null || args.Take != null
+            || (args.Commit != null && args.SubCommand is not ("submit" or "subscribe")))
+            throw new InvalidDataException(Usage);
+        if (args.ServerUrl != null || args.ApiKey != null)
+            throw new InvalidDataException("Use trusted configuration for the plugin destination and credentials. Command-line overrides are disabled.");
+    }
+
     private static byte[] ReadArchive(string path)
     {
         using var input = File.OpenRead(path);
@@ -158,18 +184,24 @@ internal static class PluginCommand
 
     private static async Task<PluginRevisionResponse> SubmitAsync(PluginSubmission submission, byte[] archive)
     {
+        using var http = CreateOperatorClient("Plugin submission");
+        using var client = new SkillServerClient(http);
+        return await client.SubmitPluginRevisionAsync(submission, archive);
+    }
+
+    private static HttpClient CreateOperatorClient(string operation = "Plugin administration")
+    {
         var config = new ConfigResolver().Resolve();
         if (!config.HasApiKey)
-            throw new InvalidDataException("Plugin submission requires authentication. Configure SKILLSERVER_API_KEY.");
+            throw new InvalidDataException($"{operation} requires authentication. Configure SKILLSERVER_API_KEY.");
         if (!Uri.TryCreate(config.ServerUrl?.TrimEnd('/') + "/", UriKind.Absolute, out var url)
             || (url.Scheme != "https" && !(url.Scheme == "http" && url.IsLoopback))
             || url.UserInfo.Length != 0 || url.Query.Length != 0 || url.Fragment.Length != 0)
             throw new InvalidDataException("Configure SKILLSERVER_URL with a trusted HTTPS base URL or HTTP loopback address.");
 
-        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = url };
+        var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = url };
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
-        using var client = new SkillServerClient(http);
-        return await client.SubmitPluginRevisionAsync(submission, archive);
+        return http;
     }
 
     private static void Print(PluginReport report, bool json)

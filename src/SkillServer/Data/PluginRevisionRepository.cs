@@ -101,6 +101,8 @@ internal sealed class PluginRevisionRepository(DatabaseInitializer database)
         }
 
         var now = DateTimeOffset.UtcNow.ToString("O");
+        var intent = origin is PluginOrigin.ServerSync { SourceReview: null } check &&
+            decision is StageResult.Pending { Created: true, RequiresReview: false } ? check.Intent : null;
         _ = origin switch
         {
             PluginOrigin.Upload upload => await connection.ExecuteAsync(
@@ -110,9 +112,11 @@ internal sealed class PluginRevisionRepository(DatabaseInitializer database)
                 """, new { pluginId, digest, keyId = upload.Submitter.KeyId, commit = upload.ReportedCommit, now, ct }, transaction),
             PluginOrigin.ServerSync source => await connection.ExecuteAsync(
                 """
-                INSERT INTO plugin_checks (plugin_id, digest, source_id, resolved_commit, checked_at)
-                VALUES (@pluginId, @digest, @sourceId, @commit, @now)
-                """, new { pluginId, digest, sourceId = source.SourceId, commit = source.ResolvedCommit, now, ct }, transaction)
+                INSERT INTO plugin_checks (plugin_id, digest, source_id, resolved_commit, checked_at,
+                                           source_review, auto_epoch, auto_generation)
+                VALUES (@pluginId, @digest, @sourceId, @commit, @now, @review, @epoch, @generation)
+                """, new { pluginId, digest, sourceId = source.SourceId, commit = source.ResolvedCommit, now,
+                    review = source.SourceReview, epoch = intent?.Epoch, generation = intent?.Generation, ct }, transaction)
         };
         await transaction.CommitAsync(ct);
         return decision;

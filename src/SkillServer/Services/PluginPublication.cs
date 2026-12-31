@@ -25,7 +25,8 @@ internal sealed class PluginPublication(DatabaseInitializer database, PluginProj
     private readonly Dictionary<string, PluginBinding> _bindings = PluginBinding.Load(configuration);
     internal sealed record Active(long Generation, long? ReleaseId, string? Digest, bool Paused);
     internal sealed record Candidate(string? Version, string Status, string Report, int Policy, byte[] Archive,
-        long CheckId, long? SubmitterKeyId, string? ReportedCommit, string? SourceId, string? ResolvedCommit);
+        long CheckId, long? SubmitterKeyId, string? ReportedCommit, string? SourceId, string? ResolvedCommit,
+        string? SourceReview);
     internal sealed record Member(string OriginalName, string Name, string Digest);
     internal sealed record Owner(string Name, string Publisher);
     internal sealed record Prepared(PluginPreview Preview, IReadOnlyList<ProjectedMember> Members, long? RollbackId);
@@ -113,7 +114,7 @@ internal sealed class PluginPublication(DatabaseInitializer database, PluginProj
         var candidate = await db.QuerySingleOrDefaultAsync<Candidate>(
             """
             SELECT r.version AS Version, r.status AS Status, r.report AS Report, r.policy AS Policy,
-                   r.archive AS Archive, c.id AS CheckId, c.submitter_key_id AS SubmitterKeyId,
+                   r.archive AS Archive, c.source_review AS SourceReview, c.id AS CheckId, c.submitter_key_id AS SubmitterKeyId,
                    c.reported_commit AS ReportedCommit, c.source_id AS SourceId, c.resolved_commit AS ResolvedCommit
             FROM plugin_revisions r JOIN plugin_checks c ON c.plugin_id = r.plugin_id AND c.digest = r.digest
             WHERE r.plugin_id = @pluginId AND (
@@ -154,6 +155,7 @@ internal sealed class PluginPublication(DatabaseInitializer database, PluginProj
             throw new InvalidDataException("Every alias must map an original skill in this revision to a valid feed name.");
         var members = await projection.BuildAsync(candidate.Archive, aliases, ct, inspection);
         var warnings = inspection.Diagnostics.Select(d => $"{d.Category} {d.Path} — {d.Message}").ToList();
+        if (candidate.SourceReview is { } review) warnings.Add(review);
         var blocks = new List<string>();
         if (candidate.Status == "rejected") blocks.Add("This revision was declined.");
         if (contender == "approved") blocks.Add("Another revision already owns this version.");

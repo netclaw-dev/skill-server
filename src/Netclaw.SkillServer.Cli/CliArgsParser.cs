@@ -22,6 +22,8 @@ internal sealed class ParsedArgs
     public bool Yes { get; init; }
     public string? VersionOverride { get; init; }
     public string? Commit { get; init; }
+    public IReadOnlyDictionary<string, string> PluginOptions { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyList<string> Aliases { get; init; } = [];
     public bool UnknownOption { get; init; }
     public string? Search { get; init; }
     public int? Skip { get; init; }
@@ -44,6 +46,9 @@ internal static class CliArgsParser
         bool verbose = false, help = false, version = false, force = false, yes = false;
 
         string? commit = null;
+        var pluginOptions = new Dictionary<string, string>();
+        var aliases = new List<string>();
+        var malformedOption = false;
         var unknownOption = false;
         var command = "";
         var subCommand = "";
@@ -69,6 +74,7 @@ internal static class CliArgsParser
                     apiKey = args[++i];
                     break;
                 case "--output" when i + 1 < args.Length:
+                    malformedOption |= outputFormat != null;
                     outputFormat = args[++i].ToLowerInvariant();
                     break;
                 case "--version" when command == "":
@@ -86,6 +92,22 @@ internal static class CliArgsParser
                 case "--commit" when command == "plugin" && i + 1 < args.Length && commit is null:
                     commit = args[++i];
                     break;
+                case "--alias" when command == "plugin" && subCommand == "preview":
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith('-'))
+                        aliases.Add(args[++i]);
+                    else
+                        unknownOption = true;
+                    break;
+                case "--clear-aliases" when command == "plugin" && subCommand == "preview":
+                case "--auto-publish" when command == "plugin" && subCommand == "subscribe":
+                    unknownOption |= !pluginOptions.TryAdd(arg, "");
+                    break;
+                case "--generation" when command == "plugin" && subCommand is "decline" or "rollback" or "withdraw":
+                case "--branch" or "--tag" or "--path" or "--interval-minutes" when command == "plugin" && subCommand == "subscribe":
+                    if (i + 1 == args.Length || args[i + 1].StartsWith('-') || string.IsNullOrWhiteSpace(args[i + 1])
+                        || !pluginOptions.TryAdd(arg, args[++i]))
+                        unknownOption = true;
+                    break;
                 case "--dry-run":
                     break;
                 case "--search" when i + 1 < args.Length:
@@ -93,9 +115,11 @@ internal static class CliArgsParser
                     break;
                 case "--skip" when i + 1 < args.Length:
                     if (int.TryParse(args[++i], out var s)) skip = s;
+                    else malformedOption = true;
                     break;
                 case "--take" when i + 1 < args.Length:
                     if (int.TryParse(args[++i], out var t)) take = t;
+                    else malformedOption = true;
                     break;
                 case "--label" when i + 1 < args.Length:
                     label = args[++i];
@@ -156,7 +180,9 @@ internal static class CliArgsParser
             Yes = yes,
             VersionOverride = versionOverride,
             Commit = commit,
-            UnknownOption = unknownOption,
+            PluginOptions = pluginOptions,
+            Aliases = aliases,
+            UnknownOption = unknownOption || (malformedOption && command == "plugin" && subCommand is not ("inspect" or "package" or "submit")),
             Search = search,
             Skip = skip,
             Take = take,

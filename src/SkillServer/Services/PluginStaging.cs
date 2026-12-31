@@ -11,10 +11,14 @@ internal closed record PluginOrigin
 {
     public sealed record Upload(AuthenticatedOperator Submitter, string? ReportedCommit) : PluginOrigin;
 
+    internal sealed record Promotion(long Epoch, long Generation);
+
     public sealed record ServerSync : PluginOrigin
     {
         public string SourceId { get; }
         public string ResolvedCommit { get; }
+        internal string? SourceReview { get; init; }
+        internal Promotion? Intent { get; init; }
 
         public ServerSync(string sourceId, string resolvedCommit)
         {
