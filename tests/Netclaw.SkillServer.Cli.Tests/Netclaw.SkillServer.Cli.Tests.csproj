@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\Netclaw.SkillServer.Cli\Netclaw.SkillServer.Cli.csproj" />
   </ItemGroup>
 

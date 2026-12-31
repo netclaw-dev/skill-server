@@ -14,12 +14,11 @@ public static class PluginReader
 
     /// <summary>Inspect an existing local checkout with a stable directory tree.</summary>
     /// <exception cref="InvalidDataException">The package is unsafe or the selected manifest is invalid.</exception>
-    public static PluginInspection InspectDirectory(string directory)
-    {
-        var files = new PluginFiles();
-        files.ReadDirectory(new DirectoryInfo(directory));
-        return Inspect(files.Contents);
-    }
+    public static PluginInspection InspectDirectory(string directory) => Inspect(PluginFiles.FromDirectory(directory));
+
+    /// <summary>Inspect regular files keyed by slash-separated paths relative to the plugin root.</summary>
+    public static PluginInspection InspectFiles(IReadOnlyDictionary<string, byte[]> files) =>
+        Inspect(PluginFiles.FromFiles(files));
 
     /// <summary>Inspect a ZIP rooted at the plugin directory. Limit request size before buffering.</summary>
     /// <exception cref="InvalidDataException">The archive is unsafe or the selected manifest is invalid.</exception>
@@ -31,11 +30,12 @@ public static class PluginReader
 
         var files = new PluginFiles();
         PluginZip.Read(archive, files);
-        return Inspect(files.Contents);
+        return Inspect(files);
     }
 
-    private static PluginInspection Inspect(IReadOnlyDictionary<string, byte[]> files)
+    internal static PluginInspection Inspect(PluginFiles source)
     {
+        var files = source.Contents;
         var manifest = PluginManifest.Read(files);
         var diagnostics = manifest.Warnings.Select(w =>
             new PluginDiagnostic(PluginDiagnosticKind.Review, manifest.Path, w)).ToList();

@@ -40,6 +40,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Netclaw.AgentPlugins\Netclaw.AgentPlugins.csproj" />
     <ProjectReference Include="..\Netclaw.SkillClient\Netclaw.SkillClient.csproj" />
   </ItemGroup>
 

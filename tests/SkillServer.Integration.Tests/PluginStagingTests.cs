@@ -58,6 +58,8 @@ public sealed class PluginStagingTests : IDisposable
         await Submit(client, Package(extra: ("README.md", "Outside the inventory")), 400);
         await Submit(client, Package(extra: ("skills/empty/SKILL.md", "# No header")), 400);
         await Submit(client, Package(skills: false), 400);
+        await Submit(client, Package(manifest: """{"name":"example","skills":".github/workflows"}""",
+            extra: (".github/workflows/shared/SKILL.md", Shared), skills: false), 400);
         Assert.Equal(0L, await Scalar("SELECT count(*) FROM plugin_revisions"));
     }
 

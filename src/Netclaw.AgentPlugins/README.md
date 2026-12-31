@@ -1,6 +1,6 @@
 # Netclaw.AgentPlugins
 
-Inspect the skills in a plugin from a .NET 10 or later application. The library reads a local directory or an in-memory ZIP. It has no dependency on a running SkillServer, Git, a database or the network.
+Inspect and package plugins from a .NET 10 or later application. The library reads a directory, an in-memory file snapshot or an existing ZIP. It needs no CLI, running SkillServer, Git, database or network.
 
 ```csharp
 using Netclaw.AgentPlugins;
@@ -21,10 +21,29 @@ if (received.RequiresReview)
 ## Inputs
 
 - Give the directory reader a stable, isolated local tree of regular files. It skips the root `.git` entry. A repository may contain unrelated files or links. Stage only the intended plugin files without following links.
+- For a snapshot, supply regular files as an `IReadOnlyDictionary<string, byte[]>` with ordinal, slash-separated paths relative to the plugin root. Omit the checkout's root `.git` entry. Preserve the original bytes and reject links, special files and duplicate paths before constructing the dictionary. Every supplied file counts toward validation and size limits, including excluded files.
 - Bound incoming requests to `PluginReader.MaxArchiveBytes` **before** buffering. Pass the original ZIP bytes directly. The reader checks ZIP32 stored and deflated entries without extracting them. Put the manifest at the archive root, with no enclosing directory.
 - A root `plugin.json` selects the portable Agent Plugins format. The reader recognizes the 1.0.0 and 1.1.0 schema identifiers locally. Only when that file is absent does the reader use `.codex-plugin/plugin.json`. Codex can add a skill directory alongside `skills/`. An invalid selected manifest stops inspection.
 
 The limits are 16 MiB per ZIP, 32 MiB expanded, 4 MiB per file, 256 KiB for the manifest, 4,096 entries and 256 skills. Paths allow up to 32 components and 512 characters. YAML front matter allows up to 16,384 characters with nesting bounded at depth 12.
+
+## Create a reproducible ZIP
+
+```csharp
+using Netclaw.AgentPlugins;
+
+var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+{
+    [".codex-plugin/plugin.json"] = """{"name":"demo"}"""u8.ToArray(),
+    ["skills/alpha/SKILL.md"] = "---\nname: alpha\ndescription: Example\n---\nBody"u8.ToArray()
+};
+var preview = PluginReader.InspectFiles(files);
+byte[] zip = PluginPackage.Create(files, preview);
+```
+
+This runs entirely in memory. Use `PluginPackage.Create(files)` for a single call or `PluginPackage.Create(directory, PluginReader.InspectDirectory(directory))` for a local tree. Passing a prior inspection makes packaging reject any change to the file inventory, including a same-length edit. Equivalent sources produce identical ZIP bytes regardless of input order or file timestamps.
+
+`PluginPackage.GetErrors(preview)` lists blockers before packaging. Invalid skills, zero usable skills and skills under `.git`, `.github`, `.env` or `.env.*` block creation. Review warnings remain visible. The writer stores only the selected manifest, skills and Markdown companions in ordinal path order and verifies their digests in the finished ZIP. The complete ZIP must fit in 16 MiB. For an existing ZIP use `PluginPackage.GetErrors(received, archive: true)` to reject excluded files too.
 
 ## Reading a report
 

@@ -10,6 +10,7 @@ using Netclaw.SkillClient;
 
 namespace Netclaw.SkillServer.Cli.Json;
 
+[JsonSerializable(typeof(Commands.PluginReport))]
 [JsonSerializable(typeof(CliConfig))]
 [JsonSerializable(typeof(IReadOnlyList<SkillSummary>))]
 [JsonSerializable(typeof(IReadOnlyList<SkillVersionSummary>))]

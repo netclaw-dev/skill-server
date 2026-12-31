@@ -251,6 +251,7 @@ public sealed record ErrorResponse
 [JsonSerializable(typeof(IReadOnlyList<SkillSummary>))]
 [JsonSerializable(typeof(IReadOnlyList<SkillVersionSummary>))]
 [JsonSerializable(typeof(SkillVersionSummary))]
+[JsonSerializable(typeof(PluginRevisionResponse))]
 [JsonSerializable(typeof(SkillUploadResponse))]
 [JsonSerializable(typeof(SubAgentUploadResponse))]
 [JsonSerializable(typeof(SubAgentSummary))]
