@@ -166,10 +166,18 @@ jobs:
           ./publish/linux-x64/skillserver --version
           ./publish/linux-x64/skillserver --help
 
-  docker:
-    name: Docker Build
-    runs-on: ubuntu-latest
+  native-images:
+    name: Native AOT (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
 
     steps:
       - name: "Checkout"
@@ -183,16 +191,15 @@ jobs:
         with:
           global-json-file: "./global.json"
 
-      - name: "Set up Docker"
-        uses: docker/setup-docker-action@v4
-        with:
-          daemon-config: |
-            {
-              "debug": true,
-              "features": {
-                "containerd-snapshotter": true
-              }
-            }
+      - name: Build and run native image
+        run: bash scripts/build-native-container.sh "${{ matrix.arch }}"
 
-      - name: "Build Container Image"
-        run: dotnet publish src/SkillServer/SkillServer.csproj -c Release /t:PublishContainer
+  # Preserve the existing required branch protection check across the matrix.
+  docker:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: native-images
+    if: always()
+    steps:
+      - name: Require both native images
+        run: test "${{ needs.native-images.result }}" = success

@@ -42,7 +42,7 @@ cd ./bin/native
 SkillServer__DataPath="$(mktemp -d)" ./SkillServer --urls http://127.0.0.1:5080
 ```
 
-Keep the publish directory together. The server needs the SQLite native library, migrations and web assets. Check `curl -fsS http://127.0.0.1:5080/health` in another terminal. For upload and restart checks, set `SKILLSERVER__APIKEY` to a temporary value before startup and reuse the same data directory on the second run. The normal container build remains managed.
+Keep the publish directory together. The server needs the SQLite native library, migrations and web assets. Check `curl -fsS http://127.0.0.1:5080/health` in another terminal. For upload and restart checks, set `SKILLSERVER__APIKEY` to a temporary value before startup and reuse the same data directory on the second run. The tag workflow builds Native AOT containers on Linux runners matching each architecture. To reproduce it with a running Docker daemon, run `bash scripts/build-native-container.sh x64` or `bash scripts/build-native-container.sh arm64` from the repository root on the matching Linux machine. The script runs the image locally and checks startup, SQLite and the native process. Direct SDK container publishing without these options remains managed.
 
 ## Scripts
 
@@ -64,7 +64,7 @@ Triggers: Push to dev/main, PRs
 |-----|---------|---------|
 | Test | ubuntu + windows | Build and test |
 | NuGet Pack | ubuntu | Pack the client, plugin reader and CLI, upload artifacts |
-| Docker Build | ubuntu | Validate container builds |
+| Docker Build | Ubuntu x64 and ARM64 | Require both Native AOT image checks |
 
 ### Release (`release.yml`)
 
