@@ -70,6 +70,20 @@ Triggers: Push to dev/main, PRs
 
 Each tag builds the three NuGet packages, standalone CLI binaries and Linux x64 and ARM64 container images. After the builds pass, the workflow publishes the packages and symbols, assembles the image manifest and creates a GitHub release. Prerelease tags leave `latest` unchanged.
 
+GitHub releases are immutable. Ubuntu cross-publishes the self-contained
+`osx-arm64` CLI so the Mac archive and its checksum ship at the usual installer
+URL even when Mac runners are busy. PR validation and release builds check the
+Mach-O architecture. Release checks all four download checksums before publishing.
+
+### Apple Silicon verification (`macos-smoke.yml`)
+
+After a successful Release run, this independent, read-only workflow downloads
+the published Mac archive, verifies its checksum and runs `--version` and
+`--help` on Apple Silicon. A queued or failed check leaves publication complete.
+Retry this check alone from Actions, or run it against a published tag with
+`gh workflow run macos-smoke.yml -f tag=0.5.0-beta.1`. A confirmed runtime
+failure requires a new patch or prerelease because existing assets are locked.
+
 ## Container Registry
 
 - **Registry:** `ghcr.io`
