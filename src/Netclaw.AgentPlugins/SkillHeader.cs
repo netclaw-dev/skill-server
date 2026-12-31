@@ -10,7 +10,7 @@ using YamlDotNet.Core.Events;
 
 namespace Netclaw.AgentPlugins;
 
-internal sealed record SkillHeader(string Name, string Description, bool HasBehaviorSettings)
+internal sealed record SkillHeader(string Name, string Description, bool? UserInvocable, IReadOnlySet<string> ReviewFields)
 {
     private const int MaxHeaderChars = 16 * 1024;
 
@@ -59,56 +59,67 @@ internal sealed record SkillHeader(string Name, string Description, bool HasBeha
         var parser = new Parser(new StringReader(header));
         parser.Consume<StreamStart>();
         parser.Consume<DocumentStart>();
-        var behavior = false;
-        var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
-        ReadMapping(parser, 0, fields, ref behavior);
+        var reviewFields = new HashSet<string>(StringComparer.Ordinal);
+        var fields = new Dictionary<string, Scalar?>(StringComparer.Ordinal);
+        ReadMapping(parser, 0, fields, reviewFields);
         parser.Consume<DocumentEnd>();
         parser.Consume<StreamEnd>();
-        var name = fields.GetValueOrDefault("name");
-        var description = fields.GetValueOrDefault("description");
+        var name = fields.GetValueOrDefault("name")?.Value;
+        var description = fields.GetValueOrDefault("description")?.Value;
         if (name is not { Length: > 0 and <= 64 } || name[0] == '-' || name[^1] == '-' ||
             name.Contains("--", StringComparison.Ordinal) ||
             name.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c != '-') ||
             string.IsNullOrWhiteSpace(description) || description.Length > 1024)
             return null;
 
-        return new SkillHeader(name, description, behavior);
+        bool? userInvocable = null;
+        if (fields.TryGetValue("user-invocable", out var setting))
+        {
+            if (setting is { Style: ScalarStyle.Plain } && bool.TryParse(setting.Value, out var visible))
+                userInvocable = visible;
+            else
+                reviewFields.Add("user-invocable");
+        }
+
+        return new SkillHeader(name, description, userInvocable, reviewFields);
     }
 
-    private static void ReadMapping(IParser parser, int depth, Dictionary<string, string?> fields, ref bool behavior)
+    private static void ReadMapping(IParser parser, int depth, Dictionary<string, Scalar?> fields,
+        HashSet<string> reviewFields)
     {
         Check(parser.Consume<MappingStart>(), depth);
         while (!parser.TryConsume<MappingEnd>(out _))
         {
             var key = parser.Consume<Scalar>();
             Check(key, depth);
+            // Keep the bounded set of known fields, including nested routing such as metadata.subagent.
             if (key.Value is "allowed-tools" or "hooks" or "context" or "agent" or "subagent" or "model"
-                or "user-invocable" or "invocable" or "disable-model-invocation")
-                behavior = true;
+                or "disable-model-invocation" || (depth == 0 && key.Value == "invocable"))
+                reviewFields.Add(key.Value);
 
-            if (!fields.TryAdd(key.Value, ReadValue(parser, depth + 1, ref behavior)))
+            if (!fields.TryAdd(key.Value, ReadValue(parser, depth + 1, reviewFields)))
                 throw new YamlException("Duplicate metadata key.");
         }
     }
 
-    private static string? ReadValue(IParser parser, int depth, ref bool behavior)
+    private static Scalar? ReadValue(IParser parser, int depth, HashSet<string> reviewFields)
     {
         if (parser.TryConsume<Scalar>(out var value))
         {
             Check(value, depth);
             if (value.Style == ScalarStyle.Plain && value.Value is "~" or "null" or "Null" or "NULL")
                 return null;
-            return value.Value;
+            return value;
         }
         if (parser.TryConsume<SequenceStart>(out var sequence))
         {
             Check(sequence, depth);
             while (!parser.TryConsume<SequenceEnd>(out _))
-                ReadValue(parser, depth + 1, ref behavior);
+                ReadValue(parser, depth + 1, reviewFields);
         }
         else
         {
-            ReadMapping(parser, depth, new(StringComparer.Ordinal), ref behavior);
+            ReadMapping(parser, depth, new(StringComparer.Ordinal), reviewFields);
         }
         return null;
     }
