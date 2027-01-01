@@ -11,6 +11,7 @@ on:
       - master
       - dev
       - main
+      - 'feature/**'
 
 jobs:
   test:
