@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Netclaw.AgentPlugins/Netclaw.AgentPlugins.csproj" />
+    <Project Path="src/Netclaw.SkillDistribution/Netclaw.SkillDistribution.csproj" />
     <Project Path="src/SkillServer/SkillServer.csproj" />
     <Project Path="src/Netclaw.SkillClient/Netclaw.SkillClient.csproj" />
     <Project Path="src/Netclaw.SkillServer.Cli/Netclaw.SkillServer.Cli.csproj" />
@@ -16,6 +17,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Netclaw.AgentPlugins.Tests/Netclaw.AgentPlugins.Tests.csproj" />
+    <Project Path="tests/Netclaw.SkillDistribution.Tests/Netclaw.SkillDistribution.Tests.csproj" />
     <Project Path="tests/SkillServer.Tests/SkillServer.Tests.csproj" />
     <Project Path="tests/SkillGuard.NET.Tests/SkillGuard.NET.Tests.csproj" />
     <Project Path="tests/SkillServer.Integration.Tests/SkillServer.Integration.Tests.csproj" />

@@ -19,6 +19,7 @@ The repository contains five components.
 | **[skillserver CLI](src/Netclaw.SkillServer.Cli/README.md)** | Command-line tool for publishing and managing skills | `dotnet tool install -g Netclaw.SkillServer.Cli` |
 | **[Netclaw.SkillClient](src/Netclaw.SkillClient/README.md)** | Typed .NET client library | `dotnet add package Netclaw.SkillClient` |
 | **[Netclaw.AgentPlugins](src/Netclaw.AgentPlugins/README.md)** | Inspect a local plugin folder or ZIP in .NET | `dotnet pack src/Netclaw.AgentPlugins -c Release` |
+| **[Netclaw.SkillDistribution](src/Netclaw.SkillDistribution/README.md)** | Build the deterministic per-skill archives Skill Server distributes, in process | `dotnet pack src/Netclaw.SkillDistribution -c Release` |
 | **[SkillGuard.NET](src/SkillGuard.NET/README.md)** | Screen skills locally with the bundled ONNX model. See [benchmark results](src/SkillGuard.NET/README.md#what-the-benchmark-measured). | `dotnet add package SkillGuard` |
 
 ## Standards Support

@@ -68,7 +68,7 @@ public sealed class SkillArchiveBackfillService
             resources.Add(new SkillArchiveResource(resourcePath.Value, content, file.UnixMode));
         }
 
-        var archiveBytes = SkillArchiveBuilder.BuildZip(skillMdBytes, resources);
+        var archiveBytes = SkillArchiveResource.BuildZip(skillMdBytes, resources);
         var (archiveDigest, archiveSizeBytes) = await _blobStorage.StoreAsync(archiveBytes, ct);
         var parsedArchiveDigest = Sha256Digest.Create(archiveDigest);
 

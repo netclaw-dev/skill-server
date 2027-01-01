@@ -1,17 +1,15 @@
 // -----------------------------------------------------------------------
-// <copyright file="SkillArchiveBuilderTests.cs" company="Petabridge, LLC">
+// <copyright file="SkillArchiveTests.cs" company="Petabridge, LLC">
 //      Copyright (C) 2026 - 2026 Petabridge, LLC <https://petabridge.com>
 // </copyright>
 // -----------------------------------------------------------------------
 using System.IO.Compression;
 using System.Text;
-using SkillServer.Models;
-using SkillServer.Services;
 using Xunit;
 
-namespace SkillServer.Tests;
+namespace Netclaw.SkillDistribution.Tests;
 
-public sealed class SkillArchiveBuilderTests
+public sealed class SkillArchiveTests
 {
     [Fact]
     public void BuildZip_IsDeterministicAndUsesExpectedLayout()
@@ -20,16 +18,16 @@ public sealed class SkillArchiveBuilderTests
         var guide = Encoding.UTF8.GetBytes("# Guide");
         var script = Encoding.UTF8.GetBytes("#!/bin/bash\necho setup");
 
-        var resources = new List<SkillArchiveResource>
+        var resources = new List<SkillArchiveFile>
         {
-            new(ResourcePath.Create("scripts/setup.sh"), script, 0x1ED),
-            new(ResourcePath.Create("references/guide.md"), guide, 0x1A4)
+            new("scripts/setup.sh", script, 0x1ED),
+            new("references/guide.md", guide, 0x1A4)
         };
 
         var reversedResources = resources.AsEnumerable().Reverse().ToList();
 
-        var first = SkillArchiveBuilder.BuildZip(skillMd, resources);
-        var second = SkillArchiveBuilder.BuildZip(skillMd, reversedResources);
+        var first = SkillArchive.BuildZip(skillMd, resources);
+        var second = SkillArchive.BuildZip(skillMd, reversedResources);
 
         Assert.Equal(first, second);
 
@@ -56,7 +54,7 @@ public sealed class SkillArchiveBuilderTests
     [Fact]
     public void ToZipExternalAttributes_WritesRegularFileMetadataPortably()
     {
-        var attributes = SkillArchiveBuilder.ToZipExternalAttributes(0x1ED);
+        var attributes = SkillArchive.ToZipExternalAttributes(0x1ED);
 
         var rawMode = GetRawUnixMode(attributes);
         Assert.Equal(0x8000, rawMode & 0xF000);
@@ -69,9 +67,9 @@ public sealed class SkillArchiveBuilderTests
         var skillMd = Encoding.UTF8.GetBytes("---\nname: test\ndescription: test\n---\n# Test");
         var script = Encoding.UTF8.GetBytes("#!/bin/sh\necho ok\n");
 
-        var zip = SkillArchiveBuilder.BuildZip(skillMd,
+        var zip = SkillArchive.BuildZip(skillMd,
         [
-            new SkillArchiveResource(ResourcePath.Create("scripts/tool"), script, 0xFED)
+            new SkillArchiveFile("scripts/tool", script, 0xFED)
         ]);
 
         using var archiveStream = new MemoryStream(zip);
@@ -96,9 +94,9 @@ public sealed class SkillArchiveBuilderTests
         {
             var skillMd = Encoding.UTF8.GetBytes("---\nname: test\ndescription: test\n---\n# Test");
             var script = Encoding.UTF8.GetBytes("#!/bin/sh\necho ok\n");
-            var zip = SkillArchiveBuilder.BuildZip(skillMd,
+            var zip = SkillArchive.BuildZip(skillMd,
             [
-                new SkillArchiveResource(ResourcePath.Create("scripts/tool"), script, 0x1ED)
+                new SkillArchiveFile("scripts/tool", script, 0x1ED)
             ]);
 
             var zipPath = Path.Combine(tempDir, "archive.zip");
