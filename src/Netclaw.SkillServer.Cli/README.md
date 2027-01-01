@@ -68,13 +68,18 @@ after the command releases the lock. It holds no install state.
 ### Read a private feed
 
 Private reads are opt-in. An operator supplies a matched pair through a trusted
-environment, never a URL, config file or command line:
+environment, never a URL, config file or command line. Inject
+`SKILLSERVER_FEED_TOKEN` from a trusted store such as a secret manager or CI
+secret, not by typing it into the shell. Check that it is present without
+printing it:
 
 ```bash
 export SKILLSERVER_FEED_URL=https://example.com/packs/team/
-export SKILLSERVER_FEED_TOKEN=<token issued for that feed>
+# SKILLSERVER_FEED_TOKEN is supplied externally, never typed or echoed here.
+: "${SKILLSERVER_FEED_TOKEN:?SKILLSERVER_FEED_TOKEN is not set}"
 skillserver install https://example.com/packs/team/
 skillserver update --check
+skillserver update
 ```
 
 - `SKILLSERVER_FEED_URL` is the trusted feed base URL with a trailing slash, or
@@ -88,7 +93,8 @@ skillserver update --check
   the configured feed. A mismatch fails before any request, so the token never
   reaches another feed, including one on the same host. Unset both variables to
   read a public feed.
-- Index and artifact links must keep the scheme, host, port and feed directory.
+- Index and artifact links must stay inside the feed directory: the same scheme,
+  host, port and path prefix as the feed URL, so the token never leaves it.
   The CLI rejects sibling paths, `.` and `..` segments, percent escapes, empty
   segments and redirects. Artifact file names that need percent escapes
   do not work in a private feed.
