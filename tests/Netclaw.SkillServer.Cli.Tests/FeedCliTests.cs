@@ -274,6 +274,187 @@ public sealed partial class ProgramDispatchTests
         Assert.Contains("Changed.", ReadSkillFile(project, ".agents", "demo", "SKILL.md"));
     }
 
+    private const string FeedSecret = "synthetic-feed-secret";
+
+    [Fact]
+    public async Task Private_feed_sends_the_token_to_that_feed_only_and_keeps_denied_updates_read_only()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.RequiredToken = FeedSecret;
+        feed.SetSkills(FeedFixture.Archive("demo", "first"));
+        feed.SetOpenSkills(FeedFixture.Markdown("open", "Public."));
+        var project = CreateProject(out _);
+        var bearer = $"Bearer {FeedSecret}";
+
+        var install = await RunCliAsync(["install", feed.BaseUrl], ct, project: project,
+            key: "unrelated-publisher-key", feedUrl: feed.IndexUrl, feedToken: FeedSecret);
+        Assert.Equal(0, install.ExitCode);
+        Assert.Equal([bearer, bearer], feed.Authorization.ToArray());
+        Assert.Equal("first", ReadSkillFile(project, ".agents", "demo", "references/notes.md"));
+        Assert.DoesNotContain(FeedSecret, File.ReadAllText(Path.Combine(project, ".skillserver", "feed.json")));
+        Assert.DoesNotContain(FeedSecret, install.StdOut + install.StdErr);
+
+        feed.SetSkills(FeedFixture.Archive("demo", "second", "2.0.0"));
+        var receipt = Path.Combine(project, ".skillserver", "feed.json");
+        var before = File.ReadAllBytes(receipt);
+        feed.Requests.Clear();
+        feed.Authorization.Clear();
+        var check = await RunCliAsync(["update", "--check"], ct, project: project,
+            feedUrl: feed.IndexUrl, feedToken: FeedSecret);
+        Assert.Equal(0, check.ExitCode);
+        Assert.Contains("Update: demo", check.StdOut);
+        Assert.Equal([bearer], feed.Authorization.ToArray());
+        Assert.Single(feed.Requests);
+        Assert.Equal(before, File.ReadAllBytes(receipt));
+        Assert.Equal("first", ReadSkillFile(project, ".claude", "demo", "references/notes.md"));
+
+        feed.RequiredToken = "rotated-synthetic-secret";
+        foreach (var args in new[] { new[] { "update", "--check" }, ["update"] })
+        {
+            feed.Requests.Clear();
+            var denied = await RunCliAsync(args, ct, project: project, feedUrl: feed.IndexUrl, feedToken: FeedSecret);
+            Assert.Equal(1, denied.ExitCode);
+            Assert.Contains("HTTP 401", denied.StdErr);
+            Assert.DoesNotContain(FeedSecret, denied.StdOut + denied.StdErr);
+            Assert.Single(feed.Requests);
+            Assert.Equal(before, File.ReadAllBytes(receipt));
+            Assert.Equal("first", ReadSkillFile(project, ".agents", "demo", "references/notes.md"));
+            Assert.Equal("first", ReadSkillFile(project, ".claude", "demo", "references/notes.md"));
+        }
+
+        feed.Authorization.Clear();
+        var anonymous = await RunCliAsync(["update"], ct, project: project);
+        Assert.Equal(1, anonymous.ExitCode);
+        Assert.Contains("HTTP 401", anonymous.StdErr);
+        Assert.Empty(feed.Authorization);
+
+        feed.RequiredToken = FeedSecret;
+        var update = await RunCliAsync(["update"], ct, project: project, feedUrl: feed.IndexUrl, feedToken: FeedSecret);
+        Assert.Equal(0, update.ExitCode);
+        Assert.Equal("second", ReadSkillFile(project, ".claude", "demo", "references/notes.md"));
+    }
+
+    [Fact]
+    public async Task Configured_private_feed_does_not_reach_another_feed_on_the_same_host()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.RequiredToken = FeedSecret;
+        feed.SetSkills(FeedFixture.Markdown("demo", "Private."));
+        feed.SetOpenSkills(FeedFixture.Markdown("open", "Public."));
+        var project = CreateProject(out _);
+
+        var mismatch = await RunCliAsync(["install", feed.OpenBaseUrl], ct, project: project,
+            feedUrl: feed.BaseUrl, feedToken: FeedSecret);
+        Assert.Equal(1, mismatch.ExitCode);
+        Assert.Contains("do not match this feed", mismatch.StdErr);
+        Assert.DoesNotContain(FeedSecret, mismatch.StdOut + mismatch.StdErr);
+        Assert.Empty(feed.Requests);
+        Assert.False(File.Exists(Path.Combine(project, ".skillserver", "feed.json")));
+
+        var open = await RunCliAsync(["install", feed.OpenBaseUrl], ct, project: project);
+        Assert.Equal(0, open.ExitCode);
+        Assert.Empty(feed.Authorization);
+        Assert.Contains("Public.", ReadSkillFile(project, ".agents", "open", "SKILL.md"));
+
+        feed.Requests.Clear();
+        var wrongUpdate = await RunCliAsync(["update"], ct, project: project, feedUrl: feed.BaseUrl, feedToken: FeedSecret);
+        Assert.Equal(1, wrongUpdate.ExitCode);
+        Assert.Contains("do not match this feed", wrongUpdate.StdErr);
+        Assert.Empty(feed.Requests);
+        Assert.Empty(feed.Authorization);
+    }
+
+    [Theory]
+    [InlineData("url")]
+    [InlineData("token")]
+    public async Task Partial_private_feed_settings_fail_before_any_request(string present)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        var project = CreateProject(out _);
+
+        var result = await RunCliAsync(["install", feed.IndexUrl], ct, project: project,
+            feedUrl: present == "url" ? feed.IndexUrl : null, feedToken: present == "token" ? FeedSecret : null);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("SKILLSERVER_FEED_URL and SKILLSERVER_FEED_TOKEN together", result.StdErr);
+        Assert.DoesNotContain(FeedSecret, result.StdOut + result.StdErr);
+        Assert.Empty(feed.Requests);
+    }
+
+    [Theory]
+    [InlineData("/packs/demo-other/files/x.zip")]
+    [InlineData("files/../../../demo-other/x.zip")]
+    [InlineData("files/%2e%2e/%2e%2e/x.zip")]
+    [InlineData("files//x.zip")]
+    [InlineData("http://localhost:{port}/packs/demo/.well-known/agent-skills/files/x.zip")]
+    public async Task Private_feed_rejects_artifact_links_outside_the_feed_directory(string link)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.RequiredToken = FeedSecret;
+        feed.SetSkills(FeedFixture.Markdown("demo", "Private.") with
+        {
+            Link = link.Replace("{port}", new Uri(feed.IndexUrl).Port.ToString())
+        });
+        var project = CreateProject(out _);
+
+        var result = await RunCliAsync(["install", feed.IndexUrl], ct, project: project,
+            feedUrl: feed.IndexUrl, feedToken: FeedSecret);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain(FeedSecret, result.StdOut + result.StdErr);
+        Assert.Equal("/packs/demo/.well-known/agent-skills/index.json", Assert.Single(feed.Requests));
+        Assert.Single(feed.Authorization);
+        Assert.False(File.Exists(Path.Combine(project, ".skillserver", "feed.json")));
+    }
+
+    [Theory]
+    [InlineData("https://example.test/packs/demo/.well-known/agent-skills/index.json", true)]
+    [InlineData("https://example.test/packs/demo/", true)]
+    [InlineData("http://127.0.0.1:8080/", true)]
+    [InlineData("https://example.test/packs/demo", false)]
+    [InlineData("https://example.test/packs/demo/index.json", false)]
+    [InlineData("https://example.test/packs/%64emo/", false)]
+    [InlineData("https://example.test/packs/../demo/", false)]
+    [InlineData("https://user@example.test/packs/demo/", false)]
+    [InlineData("https://example.test/packs/demo/?token=x", false)]
+    [InlineData("http://example.test/packs/demo/", false)]
+    public void Feed_access_accepts_only_a_trusted_base_or_exact_index(string url, bool valid)
+    {
+        if (valid)
+            Assert.NotNull(Installation.FeedAccess.Parse(url, FeedSecret));
+        else
+            Assert.Throws<InvalidDataException>(() => Installation.FeedAccess.Parse(url, FeedSecret));
+    }
+
+    [Theory]
+    [InlineData("two words")]
+    [InlineData("tab\there")]
+    [InlineData("new\nline")]
+    public void Feed_access_rejects_a_token_that_is_not_a_single_header_value(string token)
+    {
+        var error = Assert.Throws<InvalidDataException>(() =>
+            Installation.FeedAccess.Parse("https://example.test/packs/demo/", token));
+        Assert.DoesNotContain(token, error.Message);
+    }
+
+    [Fact]
+    public void Feed_access_scopes_the_token_to_GET_requests_inside_the_feed_directory()
+    {
+        var access = Installation.FeedAccess.Parse("https://example.test/packs/demo/", FeedSecret)!;
+
+        Assert.NotNull(access.AuthorizationFor(HttpMethod.Get, new Uri("https://example.test/packs/demo/a/b.zip")));
+        Assert.Null(access.AuthorizationFor(HttpMethod.Post, new Uri("https://example.test/packs/demo/a/b.zip")));
+        Assert.Null(access.AuthorizationFor(HttpMethod.Get, new Uri("https://example.test/packs/demo-other/b.zip")));
+        Assert.Null(access.AuthorizationFor(HttpMethod.Get, new Uri("https://example.test:8443/packs/demo/b.zip")));
+        Assert.Null(access.AuthorizationFor(HttpMethod.Get, new Uri("https://other.test/packs/demo/b.zip")));
+        Assert.Null(access.AuthorizationFor(HttpMethod.Get, new Uri("http://example.test/packs/demo/b.zip")));
+        Assert.DoesNotContain(FeedSecret, access.ToString());
+    }
+
     private string CreateProject(out string nested, bool linkedWorktree = false)
     {
         var project = Path.Combine(_tempDir, "project");
@@ -305,15 +486,17 @@ public sealed partial class ProgramDispatchTests
     private sealed class FeedFixture : IAsyncDisposable
     {
         private const string IndexPath = "/packs/demo/.well-known/agent-skills/index.json";
-        private const string FilesPath = "/packs/demo/.well-known/agent-skills/files/";
         private readonly WebApplication _app;
         private FixtureSkill[] _skills = [];
+        private FixtureSkill[] _openSkills = [];
         public Action<string>? OnArtifactRequested { get; set; }
         public int IndexStatus { get; set; } = StatusCodes.Status200OK;
         public ConcurrentQueue<string> Requests { get; } = new();
         public ConcurrentQueue<string> Authorization { get; } = new();
         public string IndexUrl => $"{_app.Urls.Single()}{IndexPath}";
         public string BaseUrl => $"{_app.Urls.Single()}/packs/demo/";
+        public string OpenBaseUrl => $"{_app.Urls.Single()}/packs/open/";
+        public string? RequiredToken { get; set; }
 
         private FeedFixture(WebApplication app)
         {
@@ -323,19 +506,32 @@ public sealed partial class ProgramDispatchTests
                 Requests.Enqueue(context.Request.Path.Value!);
                 if (context.Request.Headers.TryGetValue("Authorization", out var header))
                     Authorization.Enqueue(header.ToString());
+                if (RequiredToken is not null && context.Request.Path.StartsWithSegments("/packs/demo") &&
+                    header.ToString() != $"Bearer {RequiredToken}")
+                {
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return;
+                }
                 await next(context);
             });
-            app.MapGet(IndexPath, IResult () =>
+            MapFeed("/packs/demo", () => Volatile.Read(ref _skills));
+            MapFeed("/packs/open", () => Volatile.Read(ref _openSkills));
+        }
+
+        private void MapFeed(string prefix, Func<FixtureSkill[]> current)
+        {
+            var app = _app;
+            app.MapGet(prefix + "/.well-known/agent-skills/index.json", IResult () =>
             {
                 if (IndexStatus != StatusCodes.Status200OK)
                     return Results.StatusCode(IndexStatus);
-                var skills = Volatile.Read(ref _skills);
+                var skills = current();
                 var entries = skills.Select(skill => new
                 {
                     name = skill.Name,
                     description = "Example.",
                     type = skill.Type,
-                    url = $"files/{skill.FileName}",
+                    url = skill.Link ?? $"files/{skill.FileName}",
                     digest = $"sha256:{(skill.InvalidDigest ? new string('0', 64) : Convert.ToHexStringLower(SHA256.HashData(skill.Bytes)))}",
                     version = skill.Version
                 });
@@ -346,10 +542,10 @@ public sealed partial class ProgramDispatchTests
                 };
                 return Results.Json(index);
             });
-            app.MapGet(FilesPath + "{file}", (string file) =>
+            app.MapGet(prefix + "/.well-known/agent-skills/files/{file}", (string file) =>
             {
                 OnArtifactRequested?.Invoke(file);
-                var skill = Volatile.Read(ref _skills).SingleOrDefault(skill => skill.FileName == file);
+                var skill = current().SingleOrDefault(skill => skill.FileName == file);
                 return skill is null ? Results.NotFound() : Results.Bytes(skill.Bytes);
             });
         }
@@ -365,6 +561,8 @@ public sealed partial class ProgramDispatchTests
         }
 
         public void SetSkills(params FixtureSkill[] skills) => Volatile.Write(ref _skills, skills);
+
+        public void SetOpenSkills(params FixtureSkill[] skills) => Volatile.Write(ref _openSkills, skills);
 
         public static FixtureSkill Markdown(string name, string body, string version = "1.0.0") =>
             new(name, "skill-md", $"{name}.md", Encoding.UTF8.GetBytes(SkillText(name, body)), version);
@@ -389,5 +587,6 @@ public sealed partial class ProgramDispatchTests
     }
 
     private sealed record FixtureSkill(
-        string Name, string Type, string FileName, byte[] Bytes, string Version, bool InvalidDigest = false);
+        string Name, string Type, string FileName, byte[] Bytes, string Version, bool InvalidDigest = false,
+        string? Link = null);
 }

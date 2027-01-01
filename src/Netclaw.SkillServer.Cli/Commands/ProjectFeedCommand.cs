@@ -43,11 +43,12 @@ internal static class ProjectFeedCommand
         var ct = timeout.Token;
         try
         {
+            var access = FeedAccess.FromEnvironment();
             var project = new ProjectFeed(Directory.GetCurrentDirectory());
             if (install)
-                await InstallAsync(project, args, ct);
+                await InstallAsync(project, args, access, ct);
             else
-                await UpdateAsync(project, args, ct);
+                await UpdateAsync(project, args, access, ct);
             return 0;
         }
         catch (Exception error) when (error is InvalidDataException or IOException or HttpRequestException
@@ -64,7 +65,7 @@ internal static class ProjectFeedCommand
         }
     }
 
-    private static async Task InstallAsync(ProjectFeed project, ParsedArgs args, CancellationToken ct)
+    private static async Task InstallAsync(ProjectFeed project, ParsedArgs args, FeedAccess? access, CancellationToken ct)
     {
         var source = FeedCatalog.ParseIndexUrl(args.Positional[0]);
         string[] agents = args.ProjectAgents.Count == 0 ? ["codex", "claude-code"] : args.ProjectAgents.ToArray();
@@ -78,7 +79,7 @@ internal static class ProjectFeedCommand
             throw new InvalidDataException("This feed is already installed for those agents. Use 'skillserver update' to refresh it.");
         }
 
-        using var feed = new FeedCatalog(source);
+        using var feed = new FeedCatalog(source, access);
         Dictionary<string, RfcSkillEntry> entries;
         try
         {
@@ -105,7 +106,7 @@ internal static class ProjectFeedCommand
         ConsoleOutput.WriteSuccess($"Installed {installed.Length} skill(s) into '{project.Root}' for {string.Join(", ", agents)}.");
     }
 
-    private static async Task UpdateAsync(ProjectFeed project, ParsedArgs args, CancellationToken ct)
+    private static async Task UpdateAsync(ProjectFeed project, ParsedArgs args, FeedAccess? access, CancellationToken ct)
     {
         // An update on a project without a receipt must not create project state.
         var receipt = project.ReadReceipt() ?? throw new InvalidDataException("No project feed install was found.");
@@ -113,7 +114,7 @@ internal static class ProjectFeedCommand
         if (writeLock is not null)
             receipt = project.ReadReceipt() ?? throw new InvalidDataException("No project feed install was found.");
 
-        using var feed = new FeedCatalog(FeedCatalog.ParseIndexUrl(receipt.Source));
+        using var feed = new FeedCatalog(FeedCatalog.ParseIndexUrl(receipt.Source), access);
         var entries = await feed.ReadAsync(ct);
         var previous = receipt.Skills.ToDictionary(skill => skill.Name, StringComparer.Ordinal);
         var plan = FeedUpdatePlan.From(entries, previous);

@@ -8,11 +8,36 @@ using Netclaw.SkillClient;
 
 namespace Netclaw.SkillServer.Cli.Installation;
 
-internal sealed class FeedCatalog(Uri indexUrl) : IDisposable
+internal sealed class FeedCatalog : IDisposable
 {
     private const string IndexPath = ".well-known/agent-skills/index.json";
     private const int MaxSkills = 256;
-    private readonly SkillServerClient _client = new(indexUrl.GetLeftPart(UriPartial.Authority));
+    private readonly Uri _indexUrl;
+    private readonly FeedAccess? _access;
+    private readonly HttpClient? _http;
+    private readonly SkillServerClient _client;
+
+    public FeedCatalog(Uri indexUrl, FeedAccess? access = null)
+    {
+        _indexUrl = indexUrl;
+        _access = access;
+        var origin = indexUrl.GetLeftPart(UriPartial.Authority);
+        if (access is null)
+        {
+            _client = new SkillServerClient(origin);
+            return;
+        }
+
+        if (!access.Matches(indexUrl))
+            throw new InvalidDataException(
+                $"The private feed settings in {FeedAccess.UrlVariable} do not match this feed. Unset them to read another feed.");
+
+        _http = new HttpClient(new FeedBearerHandler(access, new HttpClientHandler { AllowAutoRedirect = false }))
+        {
+            BaseAddress = new Uri(origin + "/")
+        };
+        _client = new SkillServerClient(_http);
+    }
 
     public static Uri ParseIndexUrl(string value)
     {
@@ -27,7 +52,7 @@ internal sealed class FeedCatalog(Uri indexUrl) : IDisposable
 
     public async Task<Dictionary<string, RfcSkillEntry>> ReadAsync(CancellationToken ct)
     {
-        var index = await _client.GetRfcIndexAtAsync(indexUrl, ct);
+        var index = await _client.GetRfcIndexAtAsync(_indexUrl, ct);
         if (index.Skills.Count > MaxSkills)
             throw new InvalidDataException("The feed exceeds the 256-skill limit.");
 
@@ -60,10 +85,12 @@ internal sealed class FeedCatalog(Uri indexUrl) : IDisposable
     {
         if (string.IsNullOrWhiteSpace(link) || link != link.Trim() || link.Contains('\\') ||
             link.StartsWith("//", StringComparison.Ordinal) || link.Any(char.IsControl) ||
-            !Uri.TryCreate(indexUrl, link, out var resolved) || !IsCleanUrl(resolved) ||
-            resolved.Scheme != indexUrl.Scheme || resolved.Port != indexUrl.Port ||
-            !resolved.IdnHost.Equals(indexUrl.IdnHost, StringComparison.OrdinalIgnoreCase))
+            !Uri.TryCreate(_indexUrl, link, out var resolved) || !IsCleanUrl(resolved) ||
+            resolved.Scheme != _indexUrl.Scheme || resolved.Port != _indexUrl.Port ||
+            !resolved.IdnHost.Equals(_indexUrl.IdnHost, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("An artifact link must stay on the feed origin and omit credentials, queries and fragments.");
+        if (_access is not null && (!_access.AllowsLink(link) || !_access.Contains(resolved)))
+            throw new InvalidDataException("An artifact link must stay inside the private feed directory without encoded or dot path segments.");
 
         return resolved;
     }
@@ -71,7 +98,11 @@ internal sealed class FeedCatalog(Uri indexUrl) : IDisposable
     private static bool IsCleanUrl(Uri url) =>
         url.UserInfo.Length == 0 && url.Query.Length == 0 && url.Fragment.Length == 0;
 
-    public void Dispose() => _client.Dispose();
+    public void Dispose()
+    {
+        _client.Dispose();
+        _http?.Dispose();
+    }
 }
 
 internal static class DigestText

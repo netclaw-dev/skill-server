@@ -65,6 +65,41 @@ installed skill files together. Keep `.skillserver/feed.lock` and
 `.skillserver/stage-*` out of version control. The lock file can stay on disk
 after the command releases the lock. It holds no install state.
 
+### Read a private feed
+
+Private reads are opt-in. An operator supplies a matched pair through a trusted
+environment, never a URL, config file or command line:
+
+```bash
+export SKILLSERVER_FEED_URL=https://example.com/packs/team/
+export SKILLSERVER_FEED_TOKEN=<token issued for that feed>
+skillserver install https://example.com/packs/team/
+skillserver update --check
+```
+
+- `SKILLSERVER_FEED_URL` is the trusted feed base URL with a trailing slash, or
+  its exact `.well-known/agent-skills/index.json` URL. The same HTTPS and
+  loopback rules as `install` apply.
+- `SKILLSERVER_FEED_TOKEN` is sent as `Authorization: Bearer` on `GET` requests
+  for that feed's index and artifacts only. It is separate from
+  `SKILLSERVER_API_KEY`, which `install` and `update` never read. The token is
+  not stored in the receipt or printed.
+- The feed in `install`, or the source in the receipt for `update`, must equal
+  the configured feed. A mismatch fails before any request, so the token never
+  reaches another feed, including one on the same host. Unset both variables to
+  read a public feed.
+- Index and artifact links must keep the scheme, host, port and feed directory.
+  The CLI rejects sibling paths, `.` and `..` segments, percent escapes, empty
+  segments and redirects. Artifact file names that need percent escapes
+  do not work in a private feed.
+- Setting only one variable is an error. With neither set, `install` and
+  `update` read feeds anonymously as before. An update of a private feed without
+  the variables fails with the server's 401 or 403 response.
+- A denied `update --check` or `update` leaves installed files and the receipt
+  unchanged. `update --check` never writes files.
+
+There is one feed per project, so one pair of variables covers a project.
+
 For a different feed or agent selection, use a different project. If a target
 directory already exists, the command reports a conflict and leaves it intact.
 
