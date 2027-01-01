@@ -56,9 +56,10 @@ public sealed class SkillArchiveParityTests
     }
 
     [Theory]
-    [InlineData("CON.md")]
+    [InlineData("references/CON.md")]
     [InlineData("references/guide.md ")]
-    [InlineData("notes:v2.md")]
+    [InlineData("references/notes v2.md")]
+    [InlineData("scripts/deep/run.sh")]
     public void Persisted_paths_the_host_already_accepted_still_build(string path)
     {
         SkillArchiveFile[] files = [new(path, [1], null)];

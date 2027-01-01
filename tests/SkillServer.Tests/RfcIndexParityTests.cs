@@ -15,6 +15,7 @@ public sealed class RfcIndexParityTests
     private const string Markdown = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     private const string Resource = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
     private const string Plugin = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
+    private const string PluginRevision = "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 
     [Fact]
     public void Library_writes_the_same_bytes_the_host_serialized_before_extraction()
@@ -33,9 +34,9 @@ public sealed class RfcIndexParityTests
                 new RfcSkillEntry { Name = "beta", Type = "skill-md", Description = "Plain",
                     Url = "http://h/api/v1/skills/beta/2.0.0/SKILL.md", Digest = Markdown, Version = "2.0.0" },
                 new RfcSkillEntry { Name = "gamma", Type = "archive", Description = "From plugin",
-                    Url = "http://h/plugins/gamma.zip", Digest = Plugin, PluginId = "demo", Generation = 3, PluginRevision = null }
+                    Url = "http://h/plugins/gamma.zip", Digest = Plugin, PluginId = "demo", Generation = 3, PluginRevision = PluginRevision }
             ],
-            PluginGroups = [new RfcPluginGroup("demo", 3, null, ["gamma"])]
+            PluginGroups = [new RfcPluginGroup("demo", 3, PluginRevision, ["gamma"])]
         };
 
         var library = CloudflareIndex.Write(
@@ -50,7 +51,7 @@ public sealed class RfcIndexParityTests
                     ])
             ],
             [
-                new IndexedPlugin("demo", 3, null,
+                new IndexedPlugin("demo", 3, PluginRevision,
                     [new IndexedPluginSkill("gamma", "archive", "From plugin", ServedFile.Create("http://h/plugins/gamma.zip", Plugin))])
             ]);
 

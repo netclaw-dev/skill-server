@@ -17,18 +17,37 @@ public sealed class CloudflareIndexTests
     private const string Beta = "---\nname: beta\ndescription: Second\n---\nBody\n";
 
     [Fact]
-    public void Two_releases_keep_unchanged_skills_identical_and_change_only_the_edited_digest()
+    public void Two_plugin_releases_change_only_the_edited_member_and_keep_old_urls_pinned()
     {
-        var first = Write(Release("Guide v1"));
-        var second = Write(Release("Guide v2"));
+        var v1 = Release("1.0.0", "Guide v1");
+        var v2 = Release("1.1.0", "Guide v2");
+        var first = Index(v1, "1.0.0", generation: 1);
+        var second = Index(v2, "1.1.0", generation: 2);
 
-        Assert.Equal(first, Write(Release("Guide v1")));
-        var before = Skills(first);
-        var after = Skills(second);
+        Assert.Equal(first.Index, Index(v1, "1.0.0", generation: 1).Index);
+
+        var oldGroup = Group(first.Index);
+        var newGroup = Group(second.Index);
+        Assert.Equal("demo", (string?)oldGroup["pluginId"]);
+        Assert.Equal("demo", (string?)newGroup["pluginId"]);
+        Assert.Equal(1, (long?)oldGroup["generation"]);
+        Assert.Equal(2, (long?)newGroup["generation"]);
+        Assert.Equal(ArtifactDigest.Compute(v1), (string?)oldGroup["revision"]);
+        Assert.Equal(ArtifactDigest.Compute(v2), (string?)newGroup["revision"]);
+        Assert.NotEqual((string?)oldGroup["revision"], (string?)newGroup["revision"]);
+
+        var before = Skills(first.Index);
+        var after = Skills(second.Index);
         Assert.Equal(["alpha", "beta"], before.Keys);
-        Assert.Equal(before["beta"].ToJsonString(), after["beta"].ToJsonString());
+        Assert.Equal(before.Keys, after.Keys);
         Assert.NotEqual((string?)before["alpha"]["digest"], (string?)after["alpha"]["digest"]);
-        Assert.Equal((string?)before["alpha"]["url"], (string?)after["alpha"]["url"]);
+        Assert.Equal((string?)before["beta"]["digest"], (string?)after["beta"]["digest"]);
+        Assert.True(first.Archives["beta"].SequenceEqual(second.Archives["beta"]));
+        Assert.Equal(ArtifactDigest.Compute(first.Archives["alpha"]), (string?)before["alpha"]["digest"]);
+        Assert.Equal(ArtifactDigest.Compute(second.Archives["alpha"]), (string?)after["alpha"]["digest"]);
+        Assert.Equal("https://h/plugins/demo/1.0.0/alpha/archive.zip", (string?)before["alpha"]["url"]);
+        Assert.Equal("https://h/plugins/demo/1.1.0/alpha/archive.zip", (string?)after["alpha"]["url"]);
+        Assert.Equal(["guide.md"], ChangedEntries(first.Archives["alpha"], second.Archives["alpha"]));
     }
 
     [Fact]
@@ -100,25 +119,42 @@ public sealed class CloudflareIndexTests
     public void A_default_file_cannot_be_indexed()
         => Assert.Throws<ArgumentException>(() => CloudflareIndex.Build([new IndexedSkill("a", "archive", "A", "1", default)]));
 
-    private static byte[] Write(byte[] release)
+    private static (byte[] Index, Dictionary<string, byte[]> Archives) Index(byte[] release, string version, long generation)
     {
         var inspection = PluginReader.InspectZip(release);
         using var source = PluginSkillSource.Open(release, inspection);
-        return CloudflareIndex.Write(inspection.Skills.Select(skill =>
+        var archives = inspection.Skills.ToDictionary(skill => skill.Name, skill => source.Project(skill, skill.Name).Archive);
+        var members = inspection.Skills.Select(skill => new IndexedPluginSkill(skill.Name, CloudflareSkillTypes.Archive, skill.Description,
+            ServedFile.FromBytes($"https://h/plugins/demo/{version}/{skill.Name}/archive.zip", archives[skill.Name]))).ToArray();
+        var index = CloudflareIndex.Write([], [new IndexedPlugin("demo", generation, ArtifactDigest.Compute(release), members)]);
+        return (index, archives);
+    }
+
+    private static JsonNode Group(byte[] index) => JsonNode.Parse(index)!["pluginGroups"]!.AsArray().Single()!;
+
+    private static string[] ChangedEntries(byte[] older, byte[] newer)
+    {
+        using var left = new System.IO.Compression.ZipArchive(new MemoryStream(older));
+        using var right = new System.IO.Compression.ZipArchive(new MemoryStream(newer));
+        return left.Entries.Where(e =>
         {
-            var projected = source.Project(skill, skill.Name);
-            return new IndexedSkill(skill.Name, CloudflareSkillTypes.Archive, skill.Description, "1.0.0",
-                ServedFile.FromBytes($"https://h/{skill.Name}/archive.zip", projected.Archive));
-        }));
+            using var a = e.Open();
+            using var b = right.GetEntry(e.FullName)!.Open();
+            using var x = new MemoryStream();
+            using var y = new MemoryStream();
+            a.CopyTo(x);
+            b.CopyTo(y);
+            return !x.ToArray().SequenceEqual(y.ToArray());
+        }).Select(e => e.FullName).Order(StringComparer.Ordinal).ToArray();
     }
 
     private static Dictionary<string, JsonNode> Skills(byte[] index) =>
         JsonNode.Parse(index)!["skills"]!.AsArray().ToDictionary(s => (string)s!["name"]!, s => s!);
 
-    private static byte[] Release(string guide) =>
+    private static byte[] Release(string version, string guide) =>
         PluginPackage.Create(new Dictionary<string, byte[]>
         {
-            [".codex-plugin/plugin.json"] = """{"name":"demo"}"""u8.ToArray(),
+            [".codex-plugin/plugin.json"] = Encoding.UTF8.GetBytes($$"""{"name":"demo","version":"{{version}}"}"""),
             ["skills/alpha/SKILL.md"] = Encoding.UTF8.GetBytes(Alpha),
             ["skills/alpha/guide.md"] = Encoding.UTF8.GetBytes(guide),
             ["skills/alpha/references/deep/notes.md"] = "Nested"u8.ToArray(),
