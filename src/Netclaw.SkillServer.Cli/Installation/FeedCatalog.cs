@@ -36,8 +36,7 @@ internal sealed class FeedCatalog(Uri indexUrl) : IDisposable
         {
             if (entry is null || !SkillArtifact.IsValidName(entry.Name) || !entries.TryAdd(entry.Name, entry))
                 throw new InvalidDataException("The feed contains an invalid or duplicate skill name.");
-            if (entry.Digest is not { Length: 71 } || !entry.Digest.StartsWith("sha256:", StringComparison.Ordinal) ||
-                !entry.Digest.AsSpan(7).ContainsOnlyLowerHex())
+            if (!DigestText.IsArtifactDigest(entry.Digest))
                 throw new InvalidDataException($"Skill '{entry.Name}' lacks a valid SHA-256 digest.");
             if (entry.Type is not ("skill-md" or "archive") ||
                 (entry.Type == "skill-md" && entry.Resources is { Count: > 0 }))
@@ -77,7 +76,14 @@ internal sealed class FeedCatalog(Uri indexUrl) : IDisposable
 
 internal static class DigestText
 {
-    public static bool ContainsOnlyLowerHex(this ReadOnlySpan<char> value)
+    public static bool IsArtifactDigest(string? value) =>
+        value is { Length: 71 } && value.StartsWith("sha256:", StringComparison.Ordinal) &&
+        ContainsOnlyLowerHex(value.AsSpan(7));
+
+    public static bool IsFileDigest(string? value) =>
+        value is { Length: 64 } && ContainsOnlyLowerHex(value);
+
+    private static bool ContainsOnlyLowerHex(ReadOnlySpan<char> value)
     {
         foreach (var character in value)
         {

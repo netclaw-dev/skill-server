@@ -39,8 +39,8 @@ if (parsedArgs.Command == "")
 if (parsedArgs.Command == "config")
     return await ConfigCommand.ExecuteAsync(parsedArgs);
 
-if (parsedArgs.Command == "install")
-    return await InstallFeedCommand.ExecuteAsync(parsedArgs);
+if (parsedArgs.Command is "install" or "update")
+    return await ProjectFeedCommand.ExecuteAsync(parsedArgs);
 
 if (parsedArgs.Command == "plugin")
     return await PluginCommand.ExecuteAsync(parsedArgs);
@@ -129,6 +129,7 @@ static void PrintHelp()
     Console.WriteLine();
     Console.WriteLine("Commands:");
     Console.WriteLine("  install <feed-url>        Install a discovery feed into the current project");
+    Console.WriteLine("  update                    Check or update the installed project feed");
     Console.WriteLine("  plugin                    Inspect, package, submit, review, publish and manage plugin sources");
     Console.WriteLine("  publish <path>            Publish a skill directory to the server");
     Console.WriteLine("  publish-subagent <path>   Publish a sub-agent markdown file to the server");
