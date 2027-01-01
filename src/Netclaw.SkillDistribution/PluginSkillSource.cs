@@ -4,7 +4,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text;
 using Netclaw.AgentPlugins;
 using YamlDotNet.Core;
@@ -73,7 +72,7 @@ public sealed class PluginSkillSource : IDisposable
 
         EnsureReaderAccepts(bytes, files);
         var archive = SkillArchive.BuildZip(bytes, files);
-        return new ProjectedSkill(markdown, files.AsReadOnly(), archive, Convert.ToHexStringLower(SHA256.HashData(archive)));
+        return new ProjectedSkill(markdown, files.AsReadOnly(), archive, ArtifactDigest.ComputeHex(archive));
     }
 
     public void Dispose() => _zip.Dispose();
@@ -104,7 +103,7 @@ public sealed class PluginSkillSource : IDisposable
         var bytes = new byte[file.Size];
         using var stream = entry.Open();
         stream.ReadExactly(bytes);
-        if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != file.Sha256)
+        if (ArtifactDigest.ComputeHex(bytes) != file.Sha256)
             throw new InvalidDataException($"ZIP entry '{file.Path}' differs from the inspected file.");
         return bytes;
     }

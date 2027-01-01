@@ -5,6 +5,7 @@
 // -----------------------------------------------------------------------
 using Dapper;
 using Microsoft.Data.Sqlite;
+using Netclaw.SkillDistribution;
 using SkillServer.Data;
 using SkillServer.Models;
 
@@ -21,7 +22,39 @@ public sealed class IndexGenerator(DatabaseInitializer database, IConfiguration 
         return await PluginFeed.ReadAsync(connection, null, GetBaseUrl(), ct);
     }
 
+    internal async Task<byte[]> GenerateRfcIndexBytesAsync(CancellationToken ct = default)
+        => CloudflareIndex.Write(await ReadRfcIndexAsync(ct));
+
     public async Task<RfcSkillIndex> GenerateRfcIndexAsync(CancellationToken ct = default)
+    {
+        var index = await ReadRfcIndexAsync(ct);
+        return new RfcSkillIndex
+        {
+            Skills = index.Skills.Select(e => new RfcSkillEntry
+            {
+                Name = e.Name,
+                Type = e.Type,
+                Description = e.Description,
+                Url = e.Url,
+                Digest = e.Digest,
+                Version = e.Version,
+                Resources = e.Resources?.Select(r => new RfcResourceEntry
+                {
+                    Path = r.Path,
+                    Digest = r.Digest,
+                    Url = r.Url,
+                    UnixMode = r.UnixMode
+                }).ToList(),
+                PluginId = e.PluginId,
+                Generation = e.Generation,
+                PluginRevision = e.PluginRevision
+            }).ToList(),
+            PluginGroups = index.PluginGroups?
+                .Select(g => new RfcPluginGroup(g.PluginId, g.Generation, g.Revision, g.Names)).ToList()
+        };
+    }
+
+    private async Task<CloudflareSkillIndex> ReadRfcIndexAsync(CancellationToken ct)
     {
         var baseUrl = GetBaseUrl();
         await using var connection = new SqliteConnection(database.ConnectionString);
@@ -46,51 +79,26 @@ public sealed class IndexGenerator(DatabaseInitializer database, IConfiguration 
         snapshot.Commit();
 
         var resources = files.ToLookup(f => f.VersionId);
-        var entries = new List<RfcSkillEntry>();
+        var skills = new List<IndexedSkill>();
         foreach (var v in versions)
         {
             var root = $"{baseUrl}/api/v1/skills/{v.Name}/{v.Version}";
-            entries.Add(new RfcSkillEntry
-            {
-                Name = v.Name,
-                Type = v.Type,
-                Description = v.Description,
-                Url = v.Type == SkillTypes.SkillMd ? $"{root}/SKILL.md" : $"{root}/archive.zip",
-                Digest = Sha256Digest.Create(v.Digest).Value,
-                Version = v.Version,
-                Resources = resources.Contains(v.Id)
-                    ? resources[v.Id].Select(f => new RfcResourceEntry
-                    {
-                        Path = f.Path,
-                        Digest = Sha256Digest.Create(f.Digest).Value,
-                        Url = $"{root}/{f.Path}",
-                        UnixMode = f.UnixMode
-                    }).ToList()
-                    : null
-            });
+            skills.Add(new IndexedSkill(
+                v.Name, v.Type, v.Description, v.Version,
+                ServedFile.Create(v.Type == SkillTypes.SkillMd ? $"{root}/SKILL.md" : $"{root}/archive.zip", v.Digest),
+                resources[v.Id]
+                    .Select(f => new IndexedResource(f.Path, ServedFile.Create($"{root}/{f.Path}", f.Digest), f.UnixMode))
+                    .ToList()));
         }
 
-        var groups = new List<RfcPluginGroup>();
-        foreach (var plugin in index.Plugins)
-        {
-            groups.Add(new RfcPluginGroup(plugin.PluginId, plugin.Generation, plugin.Revision,
-                plugin.Skills.Select(s => s.Name).ToArray()));
-            entries.AddRange(plugin.Skills.Select(skill => new RfcSkillEntry
-            {
-                Name = skill.Name,
-                Type = skill.Type,
-                Description = skill.Description,
-                Url = skill.Url,
-                Digest = skill.Digest,
-                PluginId = plugin.PluginId,
-                Generation = plugin.Generation,
-                PluginRevision = plugin.Revision
-            }));
-        }
+        var plugins = index.Plugins.Select(plugin => new IndexedPlugin(
+            plugin.PluginId, plugin.Generation, plugin.Revision,
+            plugin.Skills.Select(skill => new IndexedPluginSkill(
+                skill.Name, skill.Type, skill.Description, ServedFile.Create(skill.Url, skill.Digest))).ToList()));
 
-        entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.Name, right.Name));
-        logger.LogDebug("Generated RFC index with {Count} skills", entries.Count);
-        return new RfcSkillIndex { Skills = entries, PluginGroups = groups.Count == 0 ? null : groups };
+        var result = CloudflareIndex.Build(skills, plugins);
+        logger.LogDebug("Generated RFC index with {Count} skills", result.Skills.Count);
+        return result;
     }
 
     private string GetBaseUrl() => (configuration["SkillServer:BaseUrl"] ?? "http://localhost:8080").TrimEnd('/');

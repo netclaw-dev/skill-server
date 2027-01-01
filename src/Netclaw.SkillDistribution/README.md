@@ -1,6 +1,6 @@
 # Netclaw.SkillDistribution
 
-Build the bytes a skill registry distributes, from a .NET 10 or later application. The library needs no database, web host, network or running Skill Server. Skill Server uses this same code for its standalone skill archives.
+Build the archives and Cloudflare Agent Skills v0.2 index a skill registry distributes, from a .NET 10 or later application. The library needs no database, web host, network or running Skill Server. Skill Server uses this same code for its standalone skill archives.
 
 ## Build a per-skill archive
 
@@ -31,3 +31,18 @@ foreach (var skill in inspection.Skills)
 ```
 
 `Project` reads each file from the original ZIP and checks it against the inspection. Passing a different published name rewrites only the front matter `name` value and leaves the rest of the original bytes, including nested metadata, untouched. Scanning, approval and naming policy stay with the host.
+
+## Write the discovery index
+
+```csharp
+var index = CloudflareIndex.Write(
+[
+    new IndexedSkill("alpha", CloudflareSkillTypes.Archive, "First skill", "1.0.0",
+        ServedFile.FromBytes("https://skills.example/alpha/archive.zip", projected.Archive))
+]);
+// index is the compact UTF-8 JSON for /.well-known/agent-skills/index.json
+```
+
+`ServedFile.FromBytes` digests the exact bytes a client downloads. `ServedFile.Create` accepts a digest the host already verified, such as a content-addressed blob, and rejects anything but `sha256:` plus 64 hex characters. The host chooses every URL and must supply a nonempty one. The library writes it as given, so URLs built from resource paths that contain spaces stay valid. The library never reads storage or the network.
+
+Entries sort by ordinal name. Resources and plugin skill names keep the order you supply. `pluginGroups` is omitted without plugins, and a plugin revision of `null` is still written. Resource paths and Unix modes are written exactly as the host stores them, so an index keeps describing artifacts persisted under earlier rules. Only an empty path is rejected, and the host owns path policy. Identical input always yields identical bytes.

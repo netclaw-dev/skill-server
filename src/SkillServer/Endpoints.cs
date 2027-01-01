@@ -59,8 +59,8 @@ public static class Endpoints
             IndexGenerator indexGenerator,
             CancellationToken ct) =>
         {
-            var index = await indexGenerator.GenerateRfcIndexAsync(ct);
-            return Results.Json(index, SkillServerJsonContext.Default.RfcSkillIndex);
+            var index = await indexGenerator.GenerateRfcIndexBytesAsync(ct);
+            return Results.Bytes(index, "application/json; charset=utf-8");
         });
     }
 

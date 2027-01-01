@@ -3,12 +3,12 @@
 //      Copyright (C) 2026 - 2026 Petabridge, LLC <https://petabridge.com>
 // </copyright>
 // -----------------------------------------------------------------------
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Netclaw.AgentPlugins;
+using Netclaw.SkillDistribution;
 using SkillServer.Models;
 using SkillServer.Services;
 
@@ -39,7 +39,7 @@ internal sealed class PluginRevisionRepository(DatabaseInitializer database)
         if (PluginPackage.GetErrors(inspection, archive: true).FirstOrDefault() is { } error)
             return new StageResult.Invalid(error);
 
-        var revision = Sha256Digest.FromHex(Convert.ToHexStringLower(SHA256.HashData(archive)));
+        var revision = Sha256Digest.FromHex(ArtifactDigest.ComputeHex(archive));
         var pluginId = binding.PluginId;
         var digest = revision.Value;
         // Dapper.AOT needs the type before the JSON source generator runs.
