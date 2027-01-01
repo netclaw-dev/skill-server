@@ -71,11 +71,28 @@ public sealed class PluginSkillSource : IDisposable
             files.Add(new SkillArchiveFile(file.Path[folder.Length..], content, mode));
         }
 
+        EnsureReaderAccepts(bytes, files);
         var archive = SkillArchive.BuildZip(bytes, files);
         return new ProjectedSkill(markdown, files.AsReadOnly(), archive, Convert.ToHexStringLower(SHA256.HashData(archive)));
     }
 
     public void Dispose() => _zip.Dispose();
+
+    // Readers apply PluginFiles rules to every path, so a new artifact must satisfy them, including
+    // case-insensitive and file-versus-directory collisions, Windows device names and length limits.
+    internal static void EnsureReaderAccepts(byte[] markdown, IReadOnlyList<SkillArchiveFile> files)
+    {
+        var contents = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            [SkillArchive.MarkdownPath] = markdown
+        };
+        foreach (var file in files)
+        {
+            if (!contents.TryAdd(file.Path, file.Content))
+                throw new InvalidDataException($"Duplicate skill file '{file.Path}'.");
+        }
+        PluginFiles.FromFiles(contents);
+    }
 
     private byte[] ReadFile(PluginFile file, out int? mode)
     {

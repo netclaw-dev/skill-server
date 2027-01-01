@@ -54,6 +54,53 @@ public sealed class PluginSkillSourceTests
         Assert.Throws<ArgumentException>(() => source.Project(skill, "Not Valid"));
     }
 
+    [Fact]
+    public void Projected_archive_is_read_back_by_the_plugin_reader_with_the_same_skill_and_files()
+    {
+        var alpha = Project(Release("Guide v1"))["alpha"];
+        using var zip = new ZipArchive(new MemoryStream(alpha.Archive), ZipArchiveMode.Read);
+        var files = new Dictionary<string, byte[]> { [".codex-plugin/plugin.json"] = """{"name":"demo"}"""u8.ToArray() };
+        foreach (var entry in zip.Entries)
+        {
+            using var content = new MemoryStream();
+            using (var stream = entry.Open())
+                stream.CopyTo(content);
+            files["skills/alpha/" + entry.FullName] = content.ToArray();
+        }
+
+        var inspection = PluginReader.InspectFiles(files);
+
+        Assert.Equal("alpha", Assert.Single(inspection.Skills).Name);
+        Assert.Equal(
+            ["guide.md", "references/deep/notes.md"],
+            inspection.Files.Where(f => f.Kind == PluginFileKind.Reference).Select(f => f.Path["skills/alpha/".Length..]).Order());
+    }
+
+    [Theory]
+    [InlineData("CON.md")]
+    [InlineData("references/nul.md")]
+    [InlineData("guide.md.")]
+    [InlineData("references/notes:v2.md")]
+    public void Paths_the_plugin_reader_rejects_are_not_projected(string path)
+    {
+        SkillArchiveFile[] files = [new(path, [1], null)];
+
+        Assert.Throws<InvalidDataException>(() => PluginSkillSource.EnsureReaderAccepts([1], files));
+    }
+
+    [Theory]
+    [InlineData("references/Guide.md", "references/guide.md")]
+    [InlineData("skill.md", "guide.md")]
+    [InlineData("references", "references/guide.md")]
+    [InlineData("references/guide.md", "references")]
+    [InlineData("References/a.md", "references/b.md")]
+    public void Collisions_the_plugin_reader_rejects_are_not_projected(string first, string second)
+    {
+        SkillArchiveFile[] files = [new(first, [1], null), new(second, [2], null)];
+
+        Assert.Throws<InvalidDataException>(() => PluginSkillSource.EnsureReaderAccepts([1], files));
+    }
+
     private static byte[] Release(string guide) =>
         PluginPackage.Create(new Dictionary<string, byte[]>
         {

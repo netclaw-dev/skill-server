@@ -20,12 +20,14 @@ public static class SkillArchive
     private const int DefaultFileMode = 0x1A4; // 0644
     private static readonly DateTimeOffset FixedTimestamp = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    /// <summary>Stores SKILL.md first, then companions in ordinal path order, with a fixed timestamp.</summary>
+    /// <summary>
+    /// Stores SKILL.md first, then companions in ordinal path order, with a fixed timestamp. Paths are written as
+    /// given, so artifacts Skill Server already persisted keep their bytes. Callers own path policy.
+    /// </summary>
     public static byte[] BuildZip(byte[] skillMarkdown, IReadOnlyList<SkillArchiveFile> files)
     {
         ArgumentNullException.ThrowIfNull(skillMarkdown);
         ArgumentNullException.ThrowIfNull(files);
-        ValidateFiles(files);
 
         using var archiveStream = new MemoryStream();
         using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Create, leaveOpen: true))
@@ -41,29 +43,10 @@ public static class SkillArchive
     public static int ToZipExternalAttributes(int? unixMode)
         => unchecked((int)((RegularFileType | NormalizeUnixMode(unixMode)) << 16));
 
-    public static bool IsSafeUnixMode(int unixMode) => unixMode is >= 0 and <= PermissionBitsMask;
+    public static bool IsSafeUnixMode(int unixMode) => unixMode >= 0 && (unixMode & ~PermissionBitsMask) == 0;
 
     public static int NormalizeUnixMode(int? unixMode)
         => (unixMode ?? DefaultFileMode) & PermissionBitsMask;
-
-    private static void ValidateFiles(IReadOnlyList<SkillArchiveFile> files)
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MarkdownPath };
-        foreach (var file in files)
-        {
-            if (!IsValidPath(file.Path) || file.Content is null)
-                throw new ArgumentException($"Invalid skill file '{file.Path}'.", nameof(files));
-            if (!seen.Add(file.Path))
-                throw new ArgumentException($"Duplicate skill file '{file.Path}'.", nameof(files));
-        }
-    }
-
-    private static bool IsValidPath(string? path)
-    {
-        if (string.IsNullOrEmpty(path) || path.Length > 512 || path.Any(c => c is '\\' or ':' || char.IsControl(c)))
-            return false;
-        return path.Split('/').All(segment => segment.Length != 0 && segment is not ("." or ".."));
-    }
 
     private static void AddEntry(ZipArchive archive, string path, byte[] content, int? unixMode)
     {

@@ -14,9 +14,9 @@ byte[] zip = SkillArchive.BuildZip(skillMarkdownBytes,
 ]);
 ```
 
-The ZIP stores `SKILL.md` first, then companions in ordinal path order. Entries are uncompressed with a fixed 1980 timestamp and regular-file Unix attributes. Permission bits default to 0644 and are masked to the low nine bits. The same inputs always produce the same bytes.
+The ZIP stores `SKILL.md` first, then companions in ordinal path order. Entries are uncompressed with a fixed 1980 timestamp and regular-file Unix attributes. Permission bits default to 0644 and are masked to the low nine bits. The same inputs produce the same bytes on the same platform. .NET records the host platform in each ZIP header, so Windows and Unix bytes, and therefore digests, differ. Compare digests only between builds that ran on the same platform, or extract and compare entries.
 
-Companion paths are validated at the boundary. A path must be relative and slash-separated, with no empty, `.` or `..` segments, backslashes, colons or control characters. `SKILL.md` is reserved, and duplicates are rejected without regard to case. A bare file beside `SKILL.md`, such as `guide.md`, is allowed.
+`BuildZip` writes the paths it is given and does not validate them. That keeps archives Skill Server already persisted reproducible, including paths that differ only by case. The caller owns path policy. `PluginSkillSource.Project` builds new archives, and it rejects any path or collision the plugin reader would reject: case-insensitive duplicates, a name used as both file and directory, Windows device names such as `CON.md`, and unsafe characters. A bare file beside `SKILL.md`, such as `guide.md`, is allowed.
 
 ## Project a skill out of a plugin ZIP
 
