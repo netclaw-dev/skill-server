@@ -12,6 +12,7 @@ namespace Netclaw.SkillServer.Cli.Json;
 
 [JsonSerializable(typeof(Commands.PluginReport))]
 [JsonSerializable(typeof(CliConfig))]
+[JsonSerializable(typeof(Installation.FeedReceipt))]
 [JsonSerializable(typeof(IReadOnlyList<SkillSummary>))]
 [JsonSerializable(typeof(IReadOnlyList<SkillVersionSummary>))]
 [JsonSerializable(typeof(IReadOnlyList<SubAgentSummary>))]

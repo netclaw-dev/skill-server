@@ -155,7 +155,8 @@ public sealed partial class ProgramDispatchTests : IDisposable
         Assert.Contains("Authentication required", result.StdErr);
     }
 
-    private async Task<CliResult> RunCliAsync(string[] args, CancellationToken ct, string? url = null, string? key = null)
+    private async Task<CliResult> RunCliAsync(string[] args, CancellationToken ct, string? url = null,
+        string? key = null, string? project = null)
     {
         var dllPath = typeof(LintCommand).Assembly.Location;
         var psi = new ProcessStartInfo("dotnet")
@@ -164,6 +165,7 @@ public sealed partial class ProgramDispatchTests : IDisposable
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
+            WorkingDirectory = project ?? _tempDir,
         };
         psi.ArgumentList.Add("exec");
         psi.ArgumentList.Add(dllPath);
