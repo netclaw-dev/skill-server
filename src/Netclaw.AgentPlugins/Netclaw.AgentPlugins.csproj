@@ -10,5 +10,6 @@
     <None Remove="$(MSBuildThisFileDirectory)..\..\README.md" />
     <None Update="README.md" Pack="true" PackagePath="\" />
     <PackageReference Include="YamlDotNet" />
+    <InternalsVisibleTo Include="Netclaw.SkillDistribution" />
   </ItemGroup>
 </Project>

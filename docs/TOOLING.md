@@ -19,7 +19,7 @@ dotnet build -c Release
 # Test
 dotnet test -c Release
 
-# Pack the client, plugin reader and CLI
+# Pack the client, plugin reader, skill distribution library and CLI
 dotnet pack -c Release -o ./bin/nuget
 
 # Build container locally

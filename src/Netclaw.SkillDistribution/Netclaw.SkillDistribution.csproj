@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(NetLibVersion)</TargetFramework>
+    <Description>Build reproducible per-skill archives and Cloudflare Agent Skills discovery indexes without a running Skill Server.</Description>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Remove="$(MSBuildThisFileDirectory)..\..\README.md" />
+    <None Update="README.md" Pack="true" PackagePath="\" />
+    <PackageReference Include="YamlDotNet" />
+    <InternalsVisibleTo Include="Netclaw.SkillDistribution.Tests" />
+    <ProjectReference Include="..\Netclaw.AgentPlugins\Netclaw.AgentPlugins.csproj" />
+  </ItemGroup>
+</Project>

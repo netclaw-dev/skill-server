@@ -527,7 +527,7 @@ public static class Endpoints
                 return false;
             }
 
-            if (entry.UnixMode is { } unixMode && !SkillArchiveBuilder.IsSafeUnixMode(unixMode))
+            if (entry.UnixMode is { } unixMode && !Netclaw.SkillDistribution.SkillArchive.IsSafeUnixMode(unixMode))
             {
                 error = new ErrorResponse
                 {

@@ -190,7 +190,7 @@ public sealed partial class SkillUploadService
             _logger.LogDebug("Added resource {Path} ({Digest})", resource.Path.Value, parsedDigest.Value);
         }
 
-        var archiveBytes = SkillArchiveBuilder.BuildZip(skillMdBytes, resourceContents);
+        var archiveBytes = SkillArchiveResource.BuildZip(skillMdBytes, resourceContents);
         var (archiveDigest, archiveSizeBytes) = await _blobStorage.StoreAsync(archiveBytes, ct);
         var parsedArchiveDigest = Sha256Digest.Create(archiveDigest);
         await _repository.UpdateVersionArtifactAsync(
