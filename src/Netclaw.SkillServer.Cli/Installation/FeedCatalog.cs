@@ -32,12 +32,18 @@ internal sealed class FeedCatalog : IDisposable
             throw new InvalidDataException(
                 $"The private feed settings in {FeedAccess.UrlVariable} do not match this feed. Unset them to read another feed.");
 
-        _http = new HttpClient(new FeedBearerHandler(access, new HttpClientHandler { AllowAutoRedirect = false }))
+        _http = new HttpClient(new FeedBearerHandler(access, CreateHandler(access)))
         {
             BaseAddress = new Uri(origin + "/")
         };
         _client = new SkillServerClient(_http);
     }
+
+    internal static HttpClientHandler CreateHandler(FeedAccess access) => new()
+    {
+        AllowAutoRedirect = false,
+        UseProxy = !access.RequiresDirectConnection
+    };
 
     public static Uri ParseIndexUrl(string value)
     {

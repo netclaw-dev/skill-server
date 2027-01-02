@@ -336,6 +336,38 @@ public sealed partial class ProgramDispatchTests
     }
 
     [Fact]
+    public async Task Private_update_that_loses_access_between_index_and_artifact_keeps_every_installed_skill_and_receipt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var feed = await FeedFixture.StartAsync(ct);
+        feed.RequiredToken = FeedSecret;
+        feed.SetSkills(FeedFixture.Archive("alpha", "alpha-1"), FeedFixture.Archive("beta", "beta-1"));
+        var project = CreateProject(out _);
+        Assert.Equal(0, (await RunCliAsync(["install", feed.BaseUrl], ct, project: project,
+            feedUrl: feed.IndexUrl, feedToken: FeedSecret)).ExitCode);
+        var receipt = Path.Combine(project, ".skillserver", "feed.json");
+        var before = File.ReadAllBytes(receipt);
+
+        feed.SetSkills(FeedFixture.Archive("alpha", "alpha-2", "2.0.0"), FeedFixture.Archive("beta", "beta-2", "2.0.0"));
+        feed.ForbiddenArtifact = "beta.zip";
+        feed.Requests.Clear();
+        var denied = await RunCliAsync(["update"], ct, project: project, feedUrl: feed.IndexUrl, feedToken: FeedSecret);
+
+        Assert.Equal(1, denied.ExitCode);
+        Assert.Contains("HTTP 403", denied.StdErr);
+        Assert.DoesNotContain(FeedSecret, denied.StdOut + denied.StdErr);
+        var requests = feed.Requests.ToArray();
+        Assert.True(Array.IndexOf(requests, "/packs/demo/.well-known/agent-skills/files/alpha.zip") is >= 0 and var first &&
+            Array.IndexOf(requests, "/packs/demo/.well-known/agent-skills/files/beta.zip") > first);
+        Assert.Equal(before, File.ReadAllBytes(receipt));
+        foreach (var agent in new[] { ".agents", ".claude" })
+        {
+            Assert.Equal("alpha-1", ReadSkillFile(project, agent, "alpha", "references/notes.md"));
+            Assert.Equal("beta-1", ReadSkillFile(project, agent, "beta", "references/notes.md"));
+        }
+    }
+
+    [Fact]
     public async Task Configured_private_feed_does_not_reach_another_feed_on_the_same_host()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -415,6 +447,9 @@ public sealed partial class ProgramDispatchTests
     [InlineData("https://example.test/packs/demo/.well-known/agent-skills/index.json", true)]
     [InlineData("https://example.test/packs/demo/", true)]
     [InlineData("http://127.0.0.1:8080/", true)]
+    [InlineData("http://[::1]:8080/", true)]
+    [InlineData("http://localhost:8080/", false)]
+    [InlineData("http://feed.localhost:8080/", false)]
     [InlineData("https://example.test/packs/demo", false)]
     [InlineData("https://example.test/packs/demo/index.json", false)]
     [InlineData("https://example.test/packs/%64emo/", false)]
@@ -428,6 +463,17 @@ public sealed partial class ProgramDispatchTests
             Assert.NotNull(Installation.FeedAccess.Parse(url, FeedSecret));
         else
             Assert.Throws<InvalidDataException>(() => Installation.FeedAccess.Parse(url, FeedSecret));
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:8080/", false)]
+    [InlineData("https://example.test/packs/demo/", true)]
+    public void Private_feed_handler_bypasses_the_proxy_only_for_loopback_http(string url, bool usesProxy)
+    {
+        using var handler = Installation.FeedCatalog.CreateHandler(Installation.FeedAccess.Parse(url, FeedSecret)!);
+
+        Assert.Equal(usesProxy, handler.UseProxy);
+        Assert.False(handler.AllowAutoRedirect);
     }
 
     [Theory]
@@ -497,6 +543,7 @@ public sealed partial class ProgramDispatchTests
         public string BaseUrl => $"{_app.Urls.Single()}/packs/demo/";
         public string OpenBaseUrl => $"{_app.Urls.Single()}/packs/open/";
         public string? RequiredToken { get; set; }
+        public string? ForbiddenArtifact { get; set; }
 
         private FeedFixture(WebApplication app)
         {
@@ -510,6 +557,11 @@ public sealed partial class ProgramDispatchTests
                     header.ToString() != $"Bearer {RequiredToken}")
                 {
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return;
+                }
+                if (ForbiddenArtifact is not null && context.Request.Path.Value!.EndsWith("/files/" + ForbiddenArtifact))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;
                 }
                 await next(context);

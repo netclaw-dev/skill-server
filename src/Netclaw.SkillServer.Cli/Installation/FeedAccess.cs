@@ -27,6 +27,9 @@ internal sealed class FeedAccess
 
     public Uri Index { get; }
 
+    /// <summary>Loopback HTTP must bypass any configured proxy so the token cannot be relayed.</summary>
+    public bool RequiresDirectConnection => Index.Scheme != Uri.UriSchemeHttps;
+
     /// <summary>Path of the feed directory. It starts and ends with a slash.</summary>
     public string BasePath { get; }
 
@@ -56,6 +59,8 @@ internal sealed class FeedAccess
         }
 
         var path = index.AbsolutePath;
+        if (index.Scheme != Uri.UriSchemeHttps && index.HostNameType is not (UriHostNameType.IPv4 or UriHostNameType.IPv6))
+            throw new InvalidDataException($"{UrlVariable} must use HTTPS. HTTP is allowed only on a literal loopback IP address.");
         if (!path.EndsWith("/" + IndexSuffix, StringComparison.Ordinal) || !IsUnambiguous(WithoutScheme(url!)))
             throw new InvalidDataException($"{UrlVariable} must be an HTTPS feed base URL ending in a slash, or its exact index URL.");
 
