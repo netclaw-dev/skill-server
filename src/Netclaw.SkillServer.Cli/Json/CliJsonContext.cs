@@ -11,6 +11,9 @@ using Netclaw.SkillClient;
 namespace Netclaw.SkillServer.Cli.Json;
 
 [JsonSerializable(typeof(Commands.PluginReport))]
+[JsonSerializable(typeof(Commands.PublisherReport))]
+[JsonSerializable(typeof(Publishing.SkillPackReceipt))]
+[JsonSerializable(typeof(Publishing.SkillPackStatus))]
 [JsonSerializable(typeof(CliConfig))]
 [JsonSerializable(typeof(Installation.FeedReceipt))]
 [JsonSerializable(typeof(IReadOnlyList<SkillSummary>))]

@@ -156,7 +156,8 @@ public sealed partial class ProgramDispatchTests : IDisposable
     }
 
     private async Task<CliResult> RunCliAsync(string[] args, CancellationToken ct, string? url = null,
-        string? key = null, string? project = null, string? feedUrl = null, string? feedToken = null)
+        string? key = null, string? project = null, string? feedUrl = null, string? feedToken = null,
+        string? publisherUrl = null, string? publisherToken = null)
     {
         var dllPath = typeof(LintCommand).Assembly.Location;
         var psi = new ProcessStartInfo("dotnet")
@@ -180,6 +181,8 @@ public sealed partial class ProgramDispatchTests : IDisposable
         psi.Environment["SKILLSERVER_API_KEY"] = key;
         psi.Environment["SKILLSERVER_FEED_URL"] = feedUrl;
         psi.Environment["SKILLSERVER_FEED_TOKEN"] = feedToken;
+        psi.Environment["SKILLSERVER_PUBLISHER_URL"] = publisherUrl;
+        psi.Environment["SKILLSERVER_PUBLISHER_TOKEN"] = publisherToken;
 
         using var proc = Process.Start(psi)
             ?? throw new InvalidOperationException("Failed to start CLI process");

@@ -45,7 +45,7 @@ internal sealed class FeedAccess
         if (hasUrl != hasToken)
             throw new InvalidDataException($"Set {UrlVariable} and {TokenVariable} together, or set neither.");
 
-        if (token!.Length > MaxTokenLength || token.Any(character => character is <= ' ' or > '~'))
+        if (!IsBearerToken(token!))
             throw new InvalidDataException($"{TokenVariable} must be a single printable ASCII token.");
 
         Uri index;
@@ -64,8 +64,11 @@ internal sealed class FeedAccess
         if (!path.EndsWith("/" + IndexSuffix, StringComparison.Ordinal) || !IsUnambiguous(WithoutScheme(url!)))
             throw new InvalidDataException($"{UrlVariable} must be an HTTPS feed base URL ending in a slash, or its exact index URL.");
 
-        return new FeedAccess(index, path[..^IndexSuffix.Length], token);
+        return new FeedAccess(index, path[..^IndexSuffix.Length], token!);
     }
+
+    public static bool IsBearerToken(string token) =>
+        token.Length <= MaxTokenLength && !token.Any(character => character is <= ' ' or > '~');
 
     public bool Matches(Uri source) => string.Equals(source.AbsoluteUri, Index.AbsoluteUri, StringComparison.Ordinal);
 
