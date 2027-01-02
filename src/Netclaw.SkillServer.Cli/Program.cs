@@ -45,6 +45,9 @@ if (parsedArgs.Command is "install" or "update")
 if (parsedArgs.Command == "plugin")
     return await PluginCommand.ExecuteAsync(parsedArgs);
 
+if (parsedArgs.Command == "publisher")
+    return await PublisherCommand.ExecuteAsync(parsedArgs);
+
 // lint operates entirely on local files — no server URL or auth needed
 if (parsedArgs.Command == "lint")
     return await LintCommand.ExecuteAsync(parsedArgs);
@@ -131,6 +134,7 @@ static void PrintHelp()
     Console.WriteLine("  install <feed-url>        Install a discovery feed into the current project");
     Console.WriteLine("  update                    Check or update the installed project feed");
     Console.WriteLine("  plugin                    Inspect, package, submit, review, publish and manage plugin sources");
+    Console.WriteLine("  publisher                 Submit a skill pack ZIP and check its submission status");
     Console.WriteLine("  publish <path>            Publish a skill directory to the server");
     Console.WriteLine("  publish-subagent <path>   Publish a sub-agent markdown file to the server");
     Console.WriteLine("  publish-subagents <path>  Batch-publish sub-agent markdown files");

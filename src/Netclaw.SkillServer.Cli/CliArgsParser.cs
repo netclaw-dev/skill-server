@@ -66,7 +66,7 @@ internal static class CliArgsParser
             if (command == "" && !arg.StartsWith('-'))
             {
                 command = arg.ToLowerInvariant();
-                if (command is "api-key" or "config" or "plugin" && i + 1 < args.Length && !args[i + 1].StartsWith('-'))
+                if (command is "api-key" or "config" or "plugin" or "publisher" && i + 1 < args.Length && !args[i + 1].StartsWith('-'))
                     subCommand = args[++i].ToLowerInvariant();
                 continue;
             }
@@ -208,7 +208,7 @@ internal static class CliArgsParser
             ProjectAgents = projectAgents,
             CheckFeedUpdate = checkFeedUpdate,
             IncludeNewSkills = includeNewSkills,
-            UnknownOption = unknownOption || (malformedOption && command == "plugin" && subCommand is not ("inspect" or "package" or "submit")),
+            UnknownOption = unknownOption || (malformedOption && (command == "publisher" || command == "plugin" && subCommand is not ("inspect" or "package" or "submit"))),
             Search = search,
             Skip = skip,
             Take = take,

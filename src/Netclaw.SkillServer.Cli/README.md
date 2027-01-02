@@ -164,6 +164,22 @@ skillserver plugin list dotnet-skills
 
 Save `plugin preview <plugin-id> <sha256:digest> --output json` to a private file. Review the changes and warnings before using `plugin publish <plugin-id> <reviewed-preview.json>`. See the [operator guide](https://github.com/netclaw-dev/skill-server/blob/dev/docs/plugin-cli.md#review-one-exact-revision) for aliases, conflicts and rollback. Run `skillserver plugin --help` for all commands.
 
+### Submit a skill pack
+
+A publisher submits an existing plugin ZIP (up to 1 MiB) to one numbered skill pack and later reads its state.
+
+```bash
+export SKILLSERVER_PUBLISHER_URL=https://example.com
+# SKILLSERVER_PUBLISHER_TOKEN is supplied externally, never typed or echoed here.
+skillserver publisher submit 7 12 ./candidate.zip
+skillserver publisher status 7 12 3f2504e0-4f89-41d3-9a0c-0305e82c3301 --output json
+```
+
+- The origin is a bare HTTPS origin, or HTTP on a literal loopback IP for local tests. The token is sent only as a Bearer header and is separate from `SKILLSERVER_URL`, `SKILLSERVER_API_KEY` and the private feed variables. Command-line overrides are rejected, and redirects are refused.
+- `submit` streams one `POST /api/publishers/{publisher-id}/skill-packs/{pack-number}/submissions` with `application/zip`. Publisher ID and pack number are positive whole numbers. The server reads the plugin version and checks the registered name and SHA-256. HTTP 201 means created. HTTP 200 means the same content was already submitted and returns the same submission ID.
+- `status` reads `.../submissions/{submission-id}` and prints the server's state name. It must come from the same submission ID. The state is shown as reported and never interpreted.
+- Neither command approves, emails or grants reads. The CLI never retries: run `submit` again with the same file if needed. HTTP 409 means the version has different content, 413 an oversized ZIP, 415 a wrong media type and 422 an invalid pack. Error output contains fixed text only, never a server response.
+
 ### Publishing
 
 ```bash
