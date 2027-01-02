@@ -65,6 +65,54 @@ installed skill files together. Keep `.skillserver/feed.lock` and
 `.skillserver/stage-*` out of version control. The lock file can stay on disk
 after the command releases the lock. It holds no install state.
 
+### Read a private feed
+
+Private reads are opt-in. An operator supplies a matched pair through a trusted
+environment, never a URL, config file or command line. Inject
+`SKILLSERVER_FEED_TOKEN` from a trusted store such as a secret manager or CI
+secret, not by typing it into the shell. The CLI reports a missing or invalid
+token itself.
+
+```bash
+export SKILLSERVER_FEED_URL=https://example.com/packs/team/
+# SKILLSERVER_FEED_TOKEN is supplied externally, never typed or echoed here.
+skillserver install https://example.com/packs/team/
+skillserver update --check
+skillserver update
+```
+
+- `SKILLSERVER_FEED_URL` is the trusted feed base URL with a trailing slash, or
+  its exact `.well-known/agent-skills/index.json` URL. A private feed requires
+  HTTPS. Plain HTTP works only for a literal loopback IP address such as
+  `127.0.0.1` or `[::1]`, for local tests. `localhost` and other host names are
+  rejected. Loopback HTTP requests bypass any configured proxy. HTTPS requests
+  use the normal proxy settings. Public feeds keep the existing `install` rules.
+- A root feed (`https://example.com/`) means origin-wide scope: the token goes
+  with every `GET` on that origin. Use it only when the whole origin is one
+  feed. When paid packs share a host, give each pack a dedicated,
+  nonoverlapping path prefix such as `/packs/team/`, and never nest one inside
+  another.
+- `SKILLSERVER_FEED_TOKEN` is sent as `Authorization: Bearer` on `GET` requests
+  for that feed's index and artifacts only. It is separate from
+  `SKILLSERVER_API_KEY`, which `install` and `update` never read. The token is
+  not stored in the receipt or printed.
+- The feed in `install`, or the source in the receipt for `update`, must equal
+  the configured feed. A mismatch fails before any request, so the token never
+  reaches another feed, including one on the same host. Unset both variables to
+  read a public feed.
+- Index and artifact links must stay inside the feed directory: the same scheme,
+  host, port and path prefix as the feed URL, so the token never leaves it.
+  The CLI rejects sibling paths, `.` and `..` segments, percent escapes, empty
+  segments and redirects. Artifact file names that need percent escapes
+  do not work in a private feed.
+- Setting only one variable is an error. With neither set, `install` and
+  `update` read feeds anonymously as before. An update of a private feed without
+  the variables fails with the server's 401 or 403 response.
+- A denied `update --check` or `update` leaves installed files and the receipt
+  unchanged. `update --check` never writes files.
+
+There is one feed per project, so one pair of variables covers a project.
+
 For a different feed or agent selection, use a different project. If a target
 directory already exists, the command reports a conflict and leaves it intact.
 
